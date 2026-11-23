@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import health
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, load_settings_or_exit
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.request_context import HEADER as REQUEST_ID_HEADER
@@ -12,7 +12,8 @@ from app.core.request_context import RequestContextMiddleware
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or get_settings()
+    # Fail fast on insecure configuration (ADR 0004), also for `uvicorn --factory`.
+    settings = settings or load_settings_or_exit()
     include_traceback = settings.app_env == "development"  # ADR 0003
     configure_logging("api", settings.log_level, include_traceback=include_traceback)
 

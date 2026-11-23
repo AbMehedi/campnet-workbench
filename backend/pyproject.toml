@@ -35,8 +35,13 @@ ignore = ["S101"]  # asserts are fine in tests
 
 [tool.mypy]
 strict = true
-plugins = []
+plugins = ["pydantic.mypy"]
 files = ["app", "tests"]
+
+# init_typed stays false: SecretStr fields take plain strings from env/tests.
+[tool.pydantic-mypy]
+init_forbid_extra = true
+warn_required_dynamic_aliases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

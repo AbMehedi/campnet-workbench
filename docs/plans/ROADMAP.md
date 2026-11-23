@@ -15,7 +15,7 @@ Synthetic data only (AGENTS.md rule 1); never in `APP_ENV=development` with real
 - [x] M1-03 Integration test harness: pytest fixtures for a throwaway Postgres DB + Redis; run in CI with service containers — [plan](0002-integration-test-harness.md)
 - [x] M1-04 First migration: `users`, `projects`, `project_memberships` with roles (design §5.1, §5.3) — [plan](0003-users-projects-memberships.md)
 - [x] M1-05 Worker health check: enqueue a no-op job and report worker status (design §14.2); add `job_id` to worker logs — [plan](0004-worker-health.md)
-- [ ] M1-06 Refuse to start in production with the default `APP_SECRET_KEY`
+- [x] M1-06 Refuse to start in production with the default `APP_SECRET_KEY` (and placeholder DB password) — [plan](0005-secret-key-guard.md)
 
 ## M2 — Ingestion and media
 
