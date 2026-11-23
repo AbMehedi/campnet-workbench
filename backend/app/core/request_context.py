@@ -11,7 +11,6 @@ response was incomplete (no exception text).
 """
 
 import logging
-import re
 import time
 import uuid
 from http import HTTPStatus
@@ -20,17 +19,16 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.errors import ErrorCode, error_response
-from app.core.logging import request_id_var
+from app.core.logging import is_valid_request_id, request_id_var
 
 HEADER = "X-Request-ID"
-_VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 
 access_logger = logging.getLogger("campnet.access")
 error_logger = logging.getLogger("campnet.error")
 
 
 def resolve_request_id(inbound: str | None) -> str:
-    if inbound is not None and _VALID_REQUEST_ID.fullmatch(inbound):
+    if is_valid_request_id(inbound):
         return inbound
     return str(uuid.uuid4())
 

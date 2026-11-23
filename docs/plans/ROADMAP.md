@@ -10,7 +10,7 @@ plan file. Split anything that feels bigger than one sitting. Milestones follow 
 - [x] M1-02 Structured JSON logging with request IDs + standard error envelope (design §6.5, §14.1) — [plan](0001-logging-error-envelope.md)
 - [x] M1-03 Integration test harness: pytest fixtures for a throwaway Postgres DB + Redis; run in CI with service containers — [plan](0002-integration-test-harness.md)
 - [ ] M1-04 First migration: `users`, `projects`, `project_memberships` with roles (design §5.1, §5.3)
-- [ ] M1-05 Worker health check: enqueue a no-op job and report worker status (design §14.2); add `job_id` to worker logs
+- [x] M1-05 Worker health check: enqueue a no-op job and report worker status (design §14.2); add `job_id` to worker logs — [plan](0004-worker-health.md)
 - [ ] M1-06 Refuse to start in production with the default `APP_SECRET_KEY`
 
 ## M2 — Ingestion and media
@@ -20,7 +20,7 @@ plan file. Split anything that feels bigger than one sitting. Milestones follow 
 - [ ] M2-02 Apify JSON/JSONL parser with streaming + per-record validation report (synthetic fixtures)
 - [ ] M2-03 Normalizer: raw record → `posts` (UTC timestamps, source metadata JSON); raw stays unchanged
 - [ ] M2-04 Duplicate policy (`skip_existing`) + idempotent re-import test
-- [ ] M2-05 Import API: upload file → import batch → queued job → status/report endpoint
+- [ ] M2-05 Import API: upload file → import batch → queued job → status/report endpoint; recover jobs left "started" by a killed worker (found in M1-05)
 - [ ] M2-06 Storage interface + local filesystem adapter (internal keys, MIME/size checks, no path traversal)
 - [ ] M2-07 `media_assets` + `post_media` (ordering) + media registration/download job
 
