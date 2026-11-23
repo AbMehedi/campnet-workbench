@@ -1,0 +1,81 @@
+# 6. Ingestion: raw preservation, duplicates, jobs and the pre-auth import API
+
+Date: 2026-11-24
+Status: Accepted
+Roadmap: M2 · Plan: `docs/plans/M2-implementation.md` (decisions D1–D8)
+
+## Context
+M2 imports Apify exports into projects. These choices define what "raw data is preserved" and
+"no unintended duplicates" mean (design §4.1, §5.2, §17). They are hard to change once real data
+exists. Authentication only arrives in M4.
+
+## Decision
+1. **Raw preservation (D3).** Each upload is stored byte-exact in private storage, and
+   `import_batches.file_sha256` records its SHA-256. Every record of every batch gets one
+   `raw_records` row with:
+   - the parsed payload (`jsonb`), its position in the file and the SHA-256 of its canonical
+     JSON;
+   - the outcome (`accepted`, `duplicate` or `rejected`) and issue codes.
+
+   JSONB doesn't keep key order or duplicate keys, and it can't store `\u0000` or lone
+   surrogates. Such records are kept with `payload = NULL` and a rejection issue. The file is
+   the exact record of what was received.
+2. **Append-only raw records.** `raw_records` rows are written once, with their outcome, and
+   never changed. A trigger rejects `UPDATE` and `DELETE` (SQLSTATE `55000`).
+   - **This guards against bugs; it does not restrict privileges.** The table owner (today the
+     application role) can disable triggers, and `TRUNCATE` and
+     `session_replication_role = replica` bypass it.
+   - **Migrations:** a future migration that has to backfill `raw_records` must disable and
+     re-enable the trigger in the same transaction, and say so in its review.
+   - **Later hardening:** separate owner and runtime roles, and revoke
+     `UPDATE, DELETE, TRUNCATE` on `raw_records` from the runtime role.
+3. **Post identity and duplicates (D4).** A post is unique by
+   `(project_id, source_platform, source_record_id)`.
+   - **Duplicates:** a later record with the same key is a `duplicate`. It gets its own raw
+     record, and no post is created or changed (`skip_existing`, the only policy in M2).
+   - **`content_changed`:** it compares an adapter-defined fingerprint of the *normalized
+     content* (text, publication time, URL, media references), excluding engagement counts. So
+     a re-scrape with new like counts is not "changed".
+   - **Retries:** re-running the same batch is idempotent via `(import_batch_id,
+     record_index)`.
+   - **Records without a source ID** are rejected (no fingerprint-based deduplication in M2).
+4. **Project consistency in the database.** Child rows carry `project_id` and reference their
+   parent through a composite FK to the parent's `(id, project_id)`. This covers
+   `import_batches` → `data_sources` and `raw_records` → `import_batches` now, and posts and
+   processing jobs later. A row can't point into another project even if service code is wrong.
+5. **A data source's `source_platform` and `adapter` are immutable** once it has an import
+   batch, because posts copy the platform into their identity key. The data-source service
+   enforces this, like the slug rule; there is no DB trigger in M2.
+6. **Import API before authentication (D1).** The M2 ingestion routes are mounted only when
+   `APP_ENV` is `development` or `test`, behind a single `get_current_actor` placeholder that
+   M4-02 replaces. In production they don't exist (404). `uploaded_by_user_id` /
+   `requested_by_user_id` stay NULL until then. Projects and data sources are created with a
+   dev CLI.
+7. **Jobs (D6).** A generic `processing_jobs` table tracks import (later media, OCR and export)
+   jobs:
+   - transitions are guarded and conditional (`queued → running` happens exactly once per
+     attempt);
+   - the job updates `heartbeat_at` as it works;
+   - stale `running` jobs are marked `WORKER_LOST` and re-queued, up to `max_attempts` (3).
+8. **Media (D5).** M2 registers media references from records and lets curators attach local
+   files.
+   - Downloading from source URLs needs its own policy decision first (platform terms, host
+     allowlist, SSRF), so it is deferred (M2-08).
+   - Media assets are deduplicated by source media ID only, never by file bytes. The same image
+     across posts is a research observation.
+9. **Author references (D8).** `posts.author_ref` stores the platform author ID as received.
+   Pseudonymization is decided for exports (M5), where data leaves the system. The raw payload
+   contains the ID anyway.
+10. **`media[].ocrText`** from the Facebook posts scraper is the platform's generated image
+    description, not OCR. It is kept as `source_metadata.platform_alt_text` and never treated as
+    OCR output (M3).
+
+## Consequences
+- Every received record is traceable, including rejected ones, and the original file can be
+  re-verified against its hash at any time.
+- Re-imports grow `raw_records` (one row per record per batch). That is acceptable at the
+  research scale of hundreds to thousands of records per batch.
+- **Open (maintainer):** legal or ethical erasure. Removing a person's data will need an
+  explicit, audited procedure that is allowed to bypass the append-only trigger. It must cover
+  `raw_records`, `posts` and the stored files, which application storage never deletes. It has
+  to be designed before real data is imported (design §5.2, §11.4).

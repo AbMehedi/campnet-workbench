@@ -19,16 +19,24 @@ Synthetic data only (AGENTS.md rule 1); never in `APP_ENV=development` with real
 
 ## M2 — Ingestion and media
 
-- [ ] M2-00 ADR: PostgreSQL collation for Bangla text (ICU vs libc) — before M2-03 sorts or enforces uniqueness on text
-- [ ] M2-01 `data_sources`, `import_batches`, `raw_records` models + migration
-- [ ] M2-02 Apify JSON/JSONL parser with streaming + per-record validation report (synthetic fixtures)
-- [ ] M2-03 Normalizer: raw record → `posts` (UTC timestamps, source metadata JSON); raw stays unchanged
-- [ ] M2-04 Duplicate policy (`skip_existing`) + idempotent re-import test
-- [ ] M2-04a Synthetic demo dataset for manual tests: fake Bangla/mixed-script posts + images in Apify format (early subset of M6-02)
-- [ ] M2-05 Import API: upload file → import batch → queued job → status/report endpoint; recover jobs left "started" by a killed worker (found in M1-05)
-- [ ] CP-1 Curator checkpoint: import the synthetic dataset via the API docs, follow the job, read the validation report, re-import and confirm duplicates are skipped
-- [ ] M2-06 Storage interface + local filesystem adapter (internal keys, MIME/size checks, no path traversal)
-- [ ] M2-07 `media_assets` + `post_media` (ordering) + media registration/download job
+One plan for the whole milestone: [M2-implementation.md](M2-implementation.md) (one branch per item).
+Order changed on 2026-11-24: storage (M2-06) comes before the import job/API, because the worker
+reads the uploaded file from storage.
+
+- [x] M2-00 ADRs: [text collation](../architecture/decisions/0005-text-collation.md); [ingestion provenance, duplicates, dev-only import API, author refs](../architecture/decisions/0006-ingestion-provenance-and-duplicates.md)
+- [ ] M2-01 `data_sources`, `import_batches`, `raw_records` models + migration (raw_records append-only trigger)
+- [ ] M2-02 Streaming JSON/JSONL parser + record issue codes (pure, synthetic fixtures)
+- [ ] M2-03 `posts` model + migration; adapter registry; `apify.facebook_posts` v1 normalizer
+- [ ] M2-04 Import service: chunked, idempotent, `skip_existing`, `content_changed`
+- [ ] M2-04a Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
+- [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
+- [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
+- [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
+- [ ] CP-1 Curator checkpoint (script in `docs/testing/CP-1-import.md`): import the synthetic dataset via the API docs, follow the job, read the validation report, re-import and confirm duplicates are skipped
+- [ ] M2-07a `media_assets` + `post_media` (ordering) + registration during import
+- [ ] M2-07b Attach media files (dev-only API + CLI bulk attach) with MIME/size/dimension validation
+- [ ] M2-08 (deferred) Media download job — after a policy ADR (platform terms, host allowlist, SSRF)
+- [ ] (open, before real data) Legal/ethical erasure procedure (ADR 0006)
 
 ## M3 — OCR and text correction
 
