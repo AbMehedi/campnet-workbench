@@ -87,8 +87,9 @@ unintended duplicates or loss of the original payload. The maintainer verifies t
   - The original values are always kept in `source_metadata`.
 - **Files and parsing:**
   - Files must be UTF-8; a UTF-8 BOM is tolerated.
-  - JSON arrays are streamed with `ijson` (`use_float=True`); JSONL is read line by line.
-  - A JSONL line over **1 MiB** is rejected.
+  - JSON arrays are split into elements by a byte scanner and JSONL by lines; both decode each
+    record with the same strict `json.loads` (see the step 3 "As built" note).
+  - A record over **1 MiB** (its bytes as written) is rejected, in both formats.
   - At most **100 000** records per import.
   - `NaN`/`Infinity` are rejected as invalid JSON.
 - **Upload:** `multipart/form-data`. The size limit is `MAX_UPLOAD_BYTES`; a `Content-Length`
@@ -129,7 +130,7 @@ POST /projects/{id}/imports ──► storage.put(imports/<key>) ──► impor
         │  stream+hash+size-limit                                   commit, then enqueue                         │
         │                                                                                                         ▼
 GET /imports/{id}  ◄── processing_jobs status/progress (lazy stale check)          guarded start: queued→running (attempts+1)
-GET /imports/{id}/records ◄── raw_records (outcome, issues; never payload)         verify file sha256 → parse (ijson/JSONL)
+GET /imports/{id}/records ◄── raw_records (outcome, issues; never payload)         verify file sha256 → parse (scanner/JSONL)
 GET /jobs/{id}                                                                     → adapter.normalize(record) → NormalizedRecord
                                                                                    → chunk(500): advisory lock; existing keys;
                                                                                      INSERT raw_records (+outcome) → posts → media
@@ -358,7 +359,7 @@ Files:
 - `backend/app/ingestion/__init__.py`
 - `backend/app/ingestion/issues.py`
 - `backend/app/ingestion/parsers.py`
-- `backend/pyproject.toml` (add `ijson`; add a mypy override `[[tool.mypy.overrides]] module = ["ijson", "ijson.*"]` with `ignore_missing_imports = true` if it ships no types)
+- (as built: no new dependency; see the "As built" note below)
 - `uv.lock`
 - `backend/tests/unit/test_parsers.py`
 
@@ -379,17 +380,17 @@ Files:
 `parsers.py`:
 - `@dataclass(frozen=True) class ParsedRecord` with fields `index: int`,
   `line_number: int | None`, `payload: dict[str, object] | None` and `issue: Issue | None`.
-- `validate_json_array(stream: BinaryIO) -> int` is the pre-pass. It streams the whole file with
-  `ijson.parse` and requires the top-level value to be an array. It returns the element count and
-  raises `ImportFileError` for invalid UTF-8, invalid JSON, a non-array top level, or more than
+- `validate_json_array(stream: BinaryIO) -> int` is the pre-pass. It scans the whole file and
+  requires the top-level value to be an array. It returns the element count and
+  raises `ImportFileError` for a UTF-16/32 file, invalid JSON grammar, a non-array top level, or more than
   `MAX_RECORDS_PER_IMPORT = 100_000` elements.
 - `count_jsonl_records(stream) -> int` is the pre-pass for JSONL: it counts the non-blank lines.
 - `iter_records(stream: BinaryIO, fmt: ImportFormat) -> Iterator[ParsedRecord]` yields records in
   file order.
-  - **JSON:** use `ijson.items(stream, "item", use_float=True)`.
+  - **JSON:** split the array into elements with the byte scanner (as built).
   - **JSONL:**
-    - Read with `stream.readline(MAX_RECORD_BYTES + 1)`, where `MAX_RECORD_BYTES = 1 << 20`.
-      If a line is too long, consume the rest of it and yield `record_too_large`.
+    - Split lines from chunked reads (as built; no `readline`). A line over
+      `MAX_RECORD_BYTES = 1 << 20` is skipped to its end and yields `record_too_large`.
     - Skip blank lines, but still count them in `line_number`.
     - Decode as UTF-8 (an `invalid_utf8` record on failure).
     - Parse with `json.loads(…, parse_constant=_reject)`, so `NaN`/`Infinity` give
@@ -401,8 +402,7 @@ Files:
       yields `unsupported_null_character`; any character in U+D800–U+DFFF yields
       `invalid_unicode`. In both cases `payload` is set to `None`.
 - `canonical_json_sha256(obj) -> str` (spec in the step 2 table).
-- `ijson` must use the same float/int semantics as `json.loads`, so hashes match across
-  formats: `use_float=True`. Check that ijson rejects `NaN`; if it doesn't, add the same guard.
+- Both formats decode records with the same function, so hashes match across formats.
 
 Tests (unit, synthetic bytes inline; no files needed):
 - JSON and JSONL give identical `ParsedRecord` payloads and hashes for the same records.
@@ -421,15 +421,41 @@ Tests (unit, synthetic bytes inline; no files needed):
   stream.
 
 Acceptance: `uv run pytest -q tests/unit/test_parsers.py` passes; mypy strict is clean.
-**Use ijson's pure-Python backend** (`ijson.get_backend("python")`). This was verified on
-2026-11-24 with ijson 3.6.0 on Python 3.14:
-- the default C backend (yajl2_c) silently turns a lone `"\ud800"` into `"?"`, and rejects
-  integers above 2^63;
-- the Python backend matches `json.loads` in every case;
-- it is fast enough: about 22 MB/s.
-- ijson probes the stream with `read(0)`, so a wrapping reader must return `b""` without
-  consuming anything.
-- The pre-pass must also parse with `use_float=True`, so that `1e400` fails there too.
+**As built (2026-11-24): no ijson.** Two review rounds found that neither ijson backend is
+safe for raw evidence:
+- the C backend (yajl2_c) silently turns a lone `"\ud800"` into `"?"`, and fails on integers
+  above 2^63;
+- the pure-Python backend accepts non-JSON (`+1`, `.5`, `1.e5`, NBSP between tokens, `-1e400`
+  as `-inf`), and turns a bare Bangla digit `৫` into the integer 5;
+- `parse`/`items` use memory per nesting level: a 200 KB, depth-100 000 file needed GBs.
+
+So `parsers.py` uses its own byte scanner for JSON arrays. It finds each top-level element's
+boundaries by tracking strings, escapes and depth with an integer. JSON arrays and JSONL lines
+then decode each record with the **same** strict `json.loads`. Consequences, all tested:
+- **Same decoding in both formats:** the same payloads, hashes, issue codes and 1 MiB record
+  limit. The one difference is how grammar errors are handled (next point).
+- **In JSON arrays, a grammar error fails the whole file** (`INVALID_JSON`), as originally
+  planned. A stray quote or a missing comma can move element boundaries and merge neighbouring
+  records into one rejected record (found in the second review). Problems that can't move a
+  boundary stay per-record: `invalid_utf8`, `record_too_large`, `nesting_too_deep`, non-finite
+  numbers and over-long integers (`invalid_json`), `not_an_object`, NUL and surrogates. In
+  JSONL every problem is per-record, because line boundaries never depend on content. The JSON
+  pre-pass therefore decodes every element (about +1.4 s per 37 MB).
+- **Size limit:** it applies to a record's bytes as written, including indentation inside
+  pretty-printed elements.
+- **Locators:** a rejected array element is located by its `record_index` (the element position
+  in the stored file); `line_number` stays JSONL-only.
+- **Whole-file failures** are UTF-16/32 (`INVALID_ENCODING`), not an array
+  (`NOT_A_JSON_ARRAY`), broken array structure such as an unterminated array, an empty element,
+  a trailing comma or content after `]` (`INVALID_JSON`), and too many records.
+- **A new issue code, `nesting_too_deep`,** applies above `MAX_NESTING_DEPTH = 512`. It is
+  checked on the raw bytes before `json.loads`.
+- **Bounded memory** of about 2 MiB per element, whatever the depth. Throughput is about
+  26 MB/s on JSON arrays.
+- **`payload_sha256` comes from the parsed value.** The jsonb copy may print some numbers
+  differently (`-0.0` becomes `0.0`; large floats come back as integers), so step 5 must compare
+  stored payloads with that in mind. The original file stays the authority.
+- **No dependency changes** in this step.
 
 ### Step 4 — M2-03 `posts` + adapter registry + `apify.facebook_posts` v1
 Files:
@@ -1142,7 +1168,7 @@ Acceptance:
 ## 6. Risks and early detection
 | Risk | Detect early | Mitigation |
 |---|---|---|
-| `ijson` lacks a Python 3.14 wheel / types | `uv add ijson` in step 3; mypy run | pure-Python backend; mypy override |
+| Streaming JSON parser alters or chokes on input (found in step 3: ijson) | step 3 tests | own byte scanner + strict `json.loads` per record; resolved |
 | Alembic reports spurious diffs for `COLLATE "C"` columns | `test_migrations.py` in step 2 | align model `collation=` with migration; add explicit collation test |
 | Apify output differs from README example (actor updated, video/shared posts) | rejection/warning spikes in CP-1 reports; unknown fields stay in raw | adapter is versioned; add `apify.facebook_posts` v2 rather than changing v1 semantics |
 | Starlette spools the whole multipart body to disk before the handler runs (disk-fill) | step 9 oversize test | Content-Length pre-check; dev/test only; reverse-proxy body limit in M6 deployment guide |
@@ -1223,7 +1249,7 @@ Acceptance:
   - Every new `extra` log field must be added to `ALLOWED_EXTRA_FIELDS`, or it is silently
     dropped.
 - **Hashes:**
-  - Use `use_float=True` in `ijson` so the JSON and JSONL hashes match.
+  - Both formats decode records with the same strict `json.loads`, so the JSON and JSONL hashes match.
   - Python `json` keeps the **last** duplicate key. That's acceptable because the exact file is
     preserved. Don't try to detect duplicate keys in M2.
 - **`media[].ocrText`** is a platform-generated description. Store it as
