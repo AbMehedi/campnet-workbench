@@ -31,6 +31,11 @@ docker compose ps
 ```
 
 - API: http://localhost:8000/api/v1/health/ready (docs at `/api/docs`)
+- The `change-me` placeholders in `.env.example` work only with `APP_ENV=development` (or
+  `test`). With any other `APP_ENV`, the API, worker and Alembic refuse to start until
+  `APP_SECRET_KEY` is a real key of at least 32 characters and the database password isn't a
+  placeholder ([ADR 0004](docs/architecture/decisions/0004-production-configuration-guard.md)).
+  Generate a key with `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
 - Frontend: http://localhost:5173
 
 Stop with `docker compose down`. Avoid `down -v` unless you mean to delete the local database

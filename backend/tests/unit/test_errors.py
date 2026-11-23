@@ -7,10 +7,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.core.logging import JsonFormatter
 from app.main import create_app
+from tests.support.settings import secure_settings
 
 MARKER = "সংবেদনশীল-secret-value"
 
@@ -25,7 +25,7 @@ class Batch(BaseModel):
 
 
 def _build(app_env: str = "test") -> FastAPI:
-    app = create_app(Settings(app_env=app_env))  # type: ignore[arg-type]
+    app = create_app(secure_settings(app_env=app_env))
 
     @app.post("/test/items")
     def create_items(batch: Batch) -> dict[str, int]:
@@ -225,7 +225,7 @@ def test_traceback_logged_only_in_development(caplog: pytest.LogCaptureFixture) 
 
 
 def test_cors_exposes_request_id_header() -> None:
-    app = create_app(Settings(app_env="test", allowed_origins=["http://localhost:5173"]))
+    app = create_app(secure_settings(app_env="test", allowed_origins=["http://localhost:5173"]))
     resp = TestClient(app).get("/api/v1/health/live", headers={"Origin": "http://localhost:5173"})
     assert "x-request-id" in resp.headers["access-control-expose-headers"].lower()
 

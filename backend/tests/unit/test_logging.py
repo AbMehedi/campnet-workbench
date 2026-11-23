@@ -102,10 +102,10 @@ def _owned_handler() -> logging.Handler:
 
 @pytest.mark.parametrize("name", ["rq.worker", "rq.job", "rq.queue"])
 def test_worker_logging_truncates_all_rq_loggers_outside_development(name: str) -> None:
-    from app.core.config import Settings
     from app.worker import configure_worker_logging
+    from tests.support.settings import secure_settings
 
-    configure_worker_logging(Settings(app_env="production"))
+    configure_worker_logging(secure_settings())
     record = logging.LogRecord(name, logging.ERROR, __file__, 1, "Job x failed\nsecret", (), None)
     assert _owned_handler().filter(record)
     assert record.getMessage() == "Job x failed"
@@ -116,10 +116,10 @@ def test_worker_logging_truncates_all_rq_loggers_outside_development(name: str) 
 
 
 def test_worker_logging_keeps_full_rq_messages_in_development() -> None:
-    from app.core.config import Settings
     from app.worker import configure_worker_logging
+    from tests.support.settings import secure_settings
 
-    configure_worker_logging(Settings(app_env="development"))
+    configure_worker_logging(secure_settings(app_env="development"))
     record = logging.LogRecord("rq.job", logging.ERROR, __file__, 1, "a\nb", (), None)
     assert _owned_handler().filter(record)
     assert record.getMessage() == "a\nb"
@@ -128,10 +128,10 @@ def test_worker_logging_keeps_full_rq_messages_in_development() -> None:
 def test_rq_does_not_install_its_own_handlers_once_configured() -> None:
     from rq.logutils import setup_loghandlers
 
-    from app.core.config import Settings
     from app.worker import configure_worker_logging
+    from tests.support.settings import secure_settings
 
-    configure_worker_logging(Settings(app_env="production"))
+    configure_worker_logging(secure_settings())
     setup_loghandlers("INFO", name="rq.worker")
     rq_logger = logging.getLogger("rq.worker")
     assert rq_logger.handlers == []

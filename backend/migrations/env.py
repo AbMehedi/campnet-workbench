@@ -11,7 +11,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from app.core.config import get_settings
+from app.core.config import load_settings_or_exit
 from app.models import Base
 
 config = context.config
@@ -19,7 +19,10 @@ config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
-database_url: str = config.attributes.get("database_url") or get_settings().database_url
+# Loaded eagerly so Alembic refuses to run on insecure configuration (ADR 0004), even when a
+# programmatic caller supplies the URL.
+settings = load_settings_or_exit()
+database_url: str = config.attributes.get("database_url") or settings.database_url
 target_metadata = Base.metadata
 
 

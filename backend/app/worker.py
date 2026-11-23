@@ -13,7 +13,7 @@ from redis import Redis
 from rq import Queue, SimpleWorker, Worker
 from rq.job import Job
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, load_settings_or_exit
 from app.core.logging import configure_logging, is_valid_request_id, job_id_var, request_id_var
 from app.processing.queues import DEFAULT_QUEUE, WORKER_QUEUE_CHOICES
 
@@ -78,7 +78,7 @@ def build_worker(queue_name: str, connection: Redis) -> CampnetWorker:
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
-    settings = get_settings()
+    settings = load_settings_or_exit()  # refuse to start on insecure config (ADR 0004)
     configure_worker_logging(settings)
     connection = Redis.from_url(settings.redis_url)
     build_worker(args.queue, connection).work(logging_level=settings.log_level)
