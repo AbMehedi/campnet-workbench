@@ -24,7 +24,7 @@ Order changed on 2026-11-24: storage (M2-06) comes before the import job/API, be
 reads the uploaded file from storage.
 
 - [x] M2-00 ADRs: [text collation](../architecture/decisions/0005-text-collation.md); [ingestion provenance, duplicates, dev-only import API, author refs](../architecture/decisions/0006-ingestion-provenance-and-duplicates.md)
-- [ ] M2-01 `data_sources`, `import_batches`, `raw_records` models + migration (raw_records append-only trigger)
+- [x] M2-01 `data_sources`, `import_batches`, `raw_records` models + migration (raw_records append-only trigger)
 - [ ] M2-02 Streaming JSON/JSONL parser + record issue codes (pure, synthetic fixtures)
 - [ ] M2-03 `posts` model + migration; adapter registry; `apify.facebook_posts` v1 normalizer
 - [ ] M2-04 Import service: chunked, idempotent, `skip_existing`, `content_changed`
