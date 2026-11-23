@@ -30,6 +30,7 @@ services:
 
   backend:
     build: ./backend
+    restart: unless-stopped  # come back after a crash; `docker compose stop` still stops it
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-campnet}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-campnet}
@@ -48,17 +49,34 @@ services:
 
   worker:
     build: ./backend
+    restart: unless-stopped  # come back after a crash; `docker compose stop` still stops it
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-campnet}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-campnet}
       REDIS_URL: redis://redis:6379/0
       LOCAL_MEDIA_ROOT: /var/lib/campnet/media
-    command: ["python", "-m", "app.worker"]
+    command: ["python", "-m", "app.worker", "--queue", "default"]
     volumes:
       - ./backend/app:/srv/backend/app
       - media:/var/lib/campnet/media
     depends_on:
       db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # Runs only the health canary (GET /api/v1/health/worker), so long jobs on `default` can't
+  # delay it (plan 0004). Needs Redis only: no database, no media.
+  worker-health:
+    build: ./backend
+    restart: unless-stopped  # come back after a crash; `docker compose stop` still stops it
+    # No env_file: this container needs Redis only, so it gets no DB/S3 credentials.
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      REDIS_URL: redis://redis:6379/0
+    command: ["python", "-m", "app.worker", "--queue", "health"]
+    volumes:
+      - ./backend/app:/srv/backend/app
+    depends_on:
       redis: { condition: service_healthy }
 
   # Integration tests against the stack's db/redis, in throwaway DBs / Redis DB 15:

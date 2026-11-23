@@ -7,14 +7,28 @@ emitted only when explicitly enabled (development; see ADR 0003).
 
 import json
 import logging
+import re
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, TypeGuard
 
 Service = Literal["api", "worker"]
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+job_id_var: ContextVar[str | None] = ContextVar("job_id", default=None)
+
+# LogRecord attribute names set by the record factory (see _record_factory).
+REQUEST_ID_ATTR = "campnet_request_id"
+JOB_ID_ATTR = "campnet_job_id"
+
+_VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
+
+
+def is_valid_request_id(value: object) -> TypeGuard[str]:
+    """Request IDs come from clients (header) or Redis (job meta): only safe, short tokens."""
+    return isinstance(value, str) and _VALID_REQUEST_ID.fullmatch(value) is not None
+
 
 # The only `extra` keys that may appear in a log line.
 ALLOWED_EXTRA_FIELDS = ("code", "exc_type", "method", "path", "status", "duration_ms")
@@ -35,7 +49,10 @@ class JsonFormatter(logging.Formatter):
             "service": self.service,
             "logger": record.name,
             "message": record.getMessage(),
-            "request_id": getattr(record, "request_id", None),
+            "request_id": getattr(record, REQUEST_ID_ATTR, None),
+            # RQ passes extra={"job_id": ...} on some lines (e.g. job failures): use it as a
+            # fallback, it's the same ID.
+            "job_id": getattr(record, JOB_ID_ATTR, None) or record.__dict__.get("job_id"),
         }
         for key in ALLOWED_EXTRA_FIELDS:
             if key in record.__dict__:
@@ -49,10 +66,12 @@ _base_factory = logging.getLogRecordFactory()
 
 
 def _record_factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
-    # Stamp the request ID when the record is created, so it survives deferred formatting.
-    # Consequence: never pass `extra={"request_id": ...}` — logging refuses to overwrite it.
+    # Stamp the request/job IDs when the record is created, so they survive deferred formatting.
+    # Private attribute names: logging raises KeyError when `extra` reuses an attribute the
+    # factory already set, and third-party libraries (RQ) pass extra={"job_id": ...}.
     record = _base_factory(*args, **kwargs)
-    record.request_id = request_id_var.get()
+    setattr(record, REQUEST_ID_ATTR, request_id_var.get())
+    setattr(record, JOB_ID_ATTR, job_id_var.get())
     return record
 
 
