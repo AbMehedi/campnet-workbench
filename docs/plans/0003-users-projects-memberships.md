@@ -1,5 +1,5 @@
 # 0003 — Users, projects and project memberships
-Roadmap: M1-04 · Status: approved · Date: 2026-11-24
+Roadmap: M1-04 · Status: done · Date: 2026-11-24
 Branch: `feat/M1-04-users-projects-memberships`
 
 ## Goal
@@ -150,5 +150,7 @@ drops in reverse order. The existing migration test checks up/down/up and model 
 - Tests: 3 unit, ~50 integration (constraints, defaults, revoke/re-grant, RESTRICT, Unicode).
 - Deferred: auth columns (M4-01); revoke/grant services and append-only enforcement (M4-02);
   audit events (M5-02); erasure/anonymisation process (open question, see below).
+- Docker check (2026-11-24): migration applied in the backend container, `alembic check`
+  clean, 58 integration tests passed in `backend-test`; dev DB downgraded back to base after.
 - Open maintainer questions: (1) privacy/legal erasure by in-place anonymisation needs an ADR
   before M4-01; (2) ADR for the role model + soft revoke now, or at M4-02.
