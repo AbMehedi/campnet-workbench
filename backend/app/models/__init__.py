@@ -8,6 +8,7 @@ from app.models.imports import (
     RawRecord,
     RecordOutcome,
 )
+from app.models.post import Post
 from app.models.project import (
     Project,
     ProjectMembership,
@@ -23,6 +24,7 @@ __all__ = [
     "DuplicatePolicy",
     "ImportBatch",
     "ImportFormat",
+    "Post",
     "Project",
     "ProjectMembership",
     "ProjectRole",

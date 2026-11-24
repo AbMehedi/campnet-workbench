@@ -26,6 +26,10 @@ class DataSource(Base):
         UniqueConstraint("project_id", "name", name="uq_data_sources_project_name"),
         # Target of composite FKs that keep child rows in the data source's own project.
         UniqueConstraint("id", "project_id", name="uq_data_sources_id_project"),
+        # Target of the posts FK that pins a post's platform to its data source's (ADR 0006 §5).
+        UniqueConstraint(
+            "id", "project_id", "source_platform", name="uq_data_sources_id_project_platform"
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
