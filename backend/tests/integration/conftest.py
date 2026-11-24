@@ -14,9 +14,10 @@ from fastapi.testclient import TestClient
 from redis import Redis
 from sqlalchemy import Engine, create_engine, pool, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
+from app.db.base import Base
 from app.db.session import get_db, get_engine, get_sessionmaker
 from app.main import create_app
 from app.models import DataSource, ImportBatch, Project
@@ -142,6 +143,23 @@ def db_session(db_engine: Engine) -> Iterator[Session]:
         finally:
             session.close()
             outer.rollback()
+
+
+@pytest.fixture
+def committed_sessionmaker(test_settings: Settings) -> Iterator[sessionmaker[Session]]:
+    """Sessions that really commit, for code that owns its transactions (``run_import``).
+
+    Every table is emptied afterwards. TRUNCATE is not stopped by the append-only triggers
+    (ADR 0006 §2), so it only ever runs against a database this harness created.
+    """
+    if not is_test_database_url(test_settings.database_url):
+        raise IntegrationConfigError("refusing to truncate a non-test database")
+    try:
+        yield get_sessionmaker()
+    finally:
+        names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+        with get_engine().begin() as connection:
+            connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture

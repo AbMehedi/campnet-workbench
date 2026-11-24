@@ -497,3 +497,17 @@ def test_canonical_hash_ignores_key_order_and_whitespace() -> None:
 
 def test_find_unstorable_text_accepts_normal_text() -> None:
     assert find_unstorable_text({"t": MIXED_TEXT, "n": [1, 2.5, None, True]}) is None
+
+
+@pytest.mark.parametrize("fmt", [ImportFormat.JSON, ImportFormat.JSONL])
+def test_byte_size_is_the_records_bytes_not_its_characters(fmt: ImportFormat) -> None:
+    compact = [json.dumps(r, ensure_ascii=False, separators=(",", ":")).encode() for r in RECORDS]
+    data = b"[" + b",".join(compact) + b"]" if fmt is ImportFormat.JSON else b"\n".join(compact)
+    parsed = _parse(data, fmt)
+    assert [r.byte_size for r in parsed] == [len(raw) for raw in compact]
+    assert len(compact[0]) > len(compact[0].decode())  # Bangla and emoji take several bytes
+
+
+def test_a_rejected_record_has_no_size() -> None:
+    (record,) = _parse(b"not json\n", ImportFormat.JSONL)
+    assert record.payload is None and record.byte_size == 0

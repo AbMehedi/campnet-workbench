@@ -6,14 +6,15 @@ result or an exception message (rule 6).
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.ingestion.adapters import NormalizedRecord, SourceAdapter
+from app.ingestion.adapters import NormalizedRecord, SourceAdapter, UnknownAdapterError, get_adapter
+from app.ingestion.chunking import MAX_CHUNK_BYTES, MAX_CHUNK_RECORDS, chunk_records
 from app.ingestion.issues import FileErrorCode, ImportFileError
 from app.ingestion.parsers import ParsedRecord, canonical_json_sha256
 from app.models import DataSource, ImportBatch, RecordOutcome
@@ -181,3 +182,58 @@ def finalize_batch(session: Session, batch_id: uuid.UUID) -> None:
     """
     if not import_batches.finalize(session, batch_id):
         raise ImportBatchStateError(_STATE_MESSAGE)
+
+
+def _preflight(
+    session_factory: sessionmaker[Session], batch_id: uuid.UUID
+) -> tuple[SourceAdapter, set[int]]:
+    """What a run needs before it reads any record: the adapter and the stored indexes."""
+    with session_factory.begin() as session:
+        batch = session.get(ImportBatch, batch_id)
+        if batch is None or not import_batches.is_open(session, batch_id):
+            raise ImportBatchStateError(_STATE_MESSAGE)
+        try:
+            adapter = get_adapter(batch.adapter, batch.adapter_version)
+        except UnknownAdapterError:
+            raise ImportFileError(FileErrorCode.ADAPTER_UNAVAILABLE) from None
+        # Once, before the loop: an empty file yields no chunk, so a per-chunk check alone would
+        # let a mismatched batch finalize cleanly.
+        verify_batch_adapter(session, batch, adapter)
+        return adapter, raw_records.existing_record_indexes(session, batch_id)
+
+
+def run_import(
+    session_factory: sessionmaker[Session],
+    batch_id: uuid.UUID,
+    records: Iterable[ParsedRecord],
+    *,
+    on_chunk: Callable[[Session, int], None] | None = None,
+    max_records: int = MAX_CHUNK_RECORDS,
+    max_bytes: int = MAX_CHUNK_BYTES,
+) -> None:
+    """Import ``records`` in committed chunks, then finalize the batch.
+
+    Owns its transactions: every chunk commits on its own, so after a failure the earlier chunks
+    stay and the batch stays unfinalized. Running it again skips the records already stored and
+    gives the same outcomes as an uninterrupted run. ``records`` is read once, lazily, and not at
+    all when the batch is missing, finalized or does not fit its adapter.
+
+    ``on_chunk(session, stored)`` runs inside each chunk's transaction (an exception rolls the
+    chunk back); ``stored`` is the number of records of this batch stored so far, earlier runs
+    included. Errors propagate unchanged: the caller must not log ``str(exc)`` of a database
+    error (rule 6).
+    """
+    adapter, done = _preflight(session_factory, batch_id)
+    stored = len(done)
+    pending = (record for record in records if record.index not in done)
+    for chunk in chunk_records(pending, max_records=max_records, max_bytes=max_bytes):
+        with session_factory.begin() as session:
+            batch = session.get(ImportBatch, batch_id)  # fresh in this session, never stale
+            if batch is None:
+                raise ImportBatchStateError(_STATE_MESSAGE)
+            import_chunk(session, batch=batch, adapter=adapter, records=chunk)
+            stored += len(chunk)
+            if on_chunk is not None:
+                on_chunk(session, stored)
+    with session_factory.begin() as session:
+        finalize_batch(session, batch_id)

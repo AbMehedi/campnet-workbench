@@ -198,7 +198,7 @@ Every step:
   - [ ] M2-03 `posts` model + migration; adapter registry; `apify.facebook_posts` v1 normalizer
   - [x] M2-04a Import chunk (plan: M2-04a-import-chunk.md)
   - [x] M2-04b Finalize batch (plan: M2-04b-finalize-batch.md)
-  - [ ] M2-04c Import run: run_import, chunker, retry, concurrency
+  - [x] M2-04c Import run: run_import, chunker, retry, concurrency (plan: M2-04c-run-import.md)
   - [ ] M2-04d Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
   - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
   - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
@@ -882,6 +882,11 @@ DB; the full suite passes, including integration.
   cover them.
 
 ### Step 5 — M2-04 Import service (no job, no HTTP)
+
+> **As built (M2-04c):** `run_import(session_factory, batch_id, records, *, on_chunk, max_records,
+> max_bytes)` with `chunk_records` in `app/ingestion/chunking.py` (500 records or 16 MiB) and
+> `ParsedRecord.byte_size`; `on_chunk(session, stored)` gets the total stored for the batch. See
+> `M2-04c-run-import.md`; the sketch below is the original design.
 
 > **Split (2026-11-24):** M2-04a = `import_chunk` and `verify_batch_adapter` (plan
 > `M2-04a-import-chunk.md`, built); M2-04b = `finalize_batch`; M2-04c = `run_import`, concurrency
