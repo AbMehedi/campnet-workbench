@@ -30,7 +30,7 @@ reads the uploaded file from storage.
 - [x] M2-03b `posts` model + migration (append-only trigger, composite FKs)
 - [x] M2-04a Import chunk: `import_chunk` decides accepted/duplicate/rejected, writes raw records and posts; adapter check; no commit — [plan](M2-04a-import-chunk.md)
 - [x] M2-04b Finalize batch: `finalize_batch` writes counts, issue counts and `completed_at` once; `existing_record_indexes` — [plan](M2-04b-finalize-batch.md)
-- [ ] M2-04c Import run: `run_import` (chunking by count and bytes, retry idempotency), per-project concurrency, committed-session test fixture
+- [x] M2-04c Import run: `run_import` (chunking by count and bytes, retry idempotency), per-project concurrency, committed-session test fixture — [plan](M2-04c-run-import.md)
 - [ ] M2-04d Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
 - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
 - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
