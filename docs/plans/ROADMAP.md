@@ -29,8 +29,9 @@ reads the uploaded file from storage.
 - [x] M2-03a Adapter registry + `apify.facebook_posts` v1 normalizer (pure, unit tests)
 - [x] M2-03b `posts` model + migration (append-only trigger, composite FKs)
 - [x] M2-04a Import chunk: `import_chunk` decides accepted/duplicate/rejected, writes raw records and posts; adapter check; no commit — [plan](M2-04a-import-chunk.md)
-- [ ] M2-04b Import run: `finalize_batch`, `run_import` (chunking by count and bytes, retry idempotency), per-project concurrency, committed-session test fixture (may be split further)
-- [ ] M2-04c Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
+- [x] M2-04b Finalize batch: `finalize_batch` writes counts, issue counts and `completed_at` once; `existing_record_indexes` — [plan](M2-04b-finalize-batch.md)
+- [ ] M2-04c Import run: `run_import` (chunking by count and bytes, retry idempotency), per-project concurrency, committed-session test fixture
+- [ ] M2-04d Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
 - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
 - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
 - [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
@@ -69,6 +70,6 @@ reads the uploaded file from storage.
 ## M6 — Release readiness
 
 - [ ] M6-01 Choose license (ADR) and add LICENSE
-- [ ] M6-02 Synthetic demo project + seed script (builds on M2-04c)
+- [ ] M6-02 Synthetic demo project + seed script (builds on M2-04d)
 - [ ] M6-03 Backup/restore script and guide; deployment guide
 - [ ] M6-04 Production image without dev dependencies (`uv sync --no-dev` build target)

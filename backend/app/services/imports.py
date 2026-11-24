@@ -17,7 +17,7 @@ from app.ingestion.adapters import NormalizedRecord, SourceAdapter
 from app.ingestion.issues import FileErrorCode, ImportFileError
 from app.ingestion.parsers import ParsedRecord, canonical_json_sha256
 from app.models import DataSource, ImportBatch, RecordOutcome
-from app.repositories import posts, raw_records
+from app.repositories import import_batches, posts, raw_records
 
 _LOCK_SQL = text(
     "SELECT pg_advisory_xact_lock("
@@ -27,6 +27,13 @@ _LOCK_SQL = text(
 
 class ImportInvariantError(Exception):
     """A parsed record broke the parser's contract. The message is fixed: it carries no data."""
+
+
+_STATE_MESSAGE = "the import batch does not exist or is already finalized"
+
+
+class ImportBatchStateError(Exception):
+    """The batch is missing or already finalized. The message is fixed: no IDs, no data."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,11 +88,14 @@ def import_chunk(
     """Decide the outcome of each record, then insert the raw records and the posts.
 
     Not idempotent: replaying a chunk violates ``uq_raw_records_batch_index``. Retry safety
-    belongs to the caller that chunks the file (M2-04b).
+    belongs to the caller that chunks the file (M2-04c). Raises ``ImportBatchStateError`` for a
+    batch that is missing or already finalized, so stored counts can't drift from the records.
     """
     # Serialize imports per project until the transaction ends, so reading the existing posts
     # and inserting the new ones can't race. Relies on READ COMMITTED (the engine's default).
     session.execute(_LOCK_SQL, {"project_id": str(batch.project_id)})
+    if not import_batches.is_open(session, batch.id):  # the database, not the possibly stale ORM
+        raise ImportBatchStateError(_STATE_MESSAGE)
     verify_batch_adapter(session, batch, adapter)
 
     prepared = [_prepare(adapter, record) for record in records]
@@ -160,3 +170,14 @@ def import_chunk(
         duplicate=counts[RecordOutcome.DUPLICATE],
         rejected=counts[RecordOutcome.REJECTED],
     )
+
+
+def finalize_batch(session: Session, batch_id: uuid.UUID) -> None:
+    """Write the batch's record counts, issue counts and ``completed_at``, once.
+
+    The counts are derived from ``raw_records``. Call it only after every chunk is committed.
+    The UPDATE leaves an already-loaded
+    ``ImportBatch`` stale: refresh it. Does not commit.
+    """
+    if not import_batches.finalize(session, batch_id):
+        raise ImportBatchStateError(_STATE_MESSAGE)
