@@ -2,7 +2,7 @@
 name: advisor
 description: Senior architecture and research-methodology reviewer for CampNet Workbench. Use to review a feature plan before implementation, and the finished diff before commit. Read-only — gives a verdict and concrete findings, never edits files.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 effort: high
 ---
 
