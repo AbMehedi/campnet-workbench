@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.session import get_db, get_engine, get_sessionmaker
 from app.main import create_app
+from app.models import DataSource, ImportBatch, Project
+from tests.integration.helpers import _batch, _hex32, _source
 from tests.support.alembic import alembic_config
 from tests.support.integration_env import (
     TEST_DB_NAME,
@@ -169,3 +171,27 @@ def api_client(
     app.dependency_overrides[get_db] = _db
     with TestClient(app) as client:
         yield client
+
+
+@pytest.fixture
+def project(db_session: Session) -> Project:
+    p = Project(slug=f"proj-{_hex32()[:8]}", name="Synthetic Project", default_language="bn")
+    db_session.add(p)
+    db_session.flush()
+    return p
+
+
+@pytest.fixture
+def source(db_session: Session, project: Project) -> DataSource:
+    s = _source(project)
+    db_session.add(s)
+    db_session.flush()
+    return s
+
+
+@pytest.fixture
+def batch(db_session: Session, source: DataSource) -> ImportBatch:
+    b = _batch(source)
+    db_session.add(b)
+    db_session.flush()
+    return b

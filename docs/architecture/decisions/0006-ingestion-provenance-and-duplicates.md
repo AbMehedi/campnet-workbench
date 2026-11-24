@@ -3,6 +3,7 @@
 Date: 2026-11-24
 Status: Accepted
 Amended: 2026-11-24, M2-03a (§3 fingerprint without URLs; §9 no author fallback)
+Amended: 2026-11-24, M2-03b (§2 posts are append-only; §4 posts' identity FK; §5 platform FK; open erasure covers `posts.source_metadata`)
 Roadmap: M2 · Plan: `docs/plans/M2-implementation.md` (decisions D1–D8)
 
 ## Context
@@ -21,15 +22,19 @@ exists. Authentication only arrives in M4.
    JSONB doesn't keep key order or duplicate keys, and it can't store `\u0000` or lone
    surrogates. Such records are kept with `payload = NULL` and a rejection issue. The file is
    the exact record of what was received.
-2. **Append-only raw records.** `raw_records` rows are written once, with their outcome, and
-   never changed. A trigger rejects `UPDATE` and `DELETE` (SQLSTATE `55000`).
+2. **Append-only raw records and posts.** `raw_records` rows are written once, with their
+   outcome, and never changed. `posts` rows are append-only too (amended in M2-03b): a post and
+   its link to its evidence never change, and corrections will be new revisions or events. A
+   trigger on each table, both calling `campnet_reject_modification()`, rejects `UPDATE` and
+   `DELETE` (SQLSTATE `55000`). `posts` has no `updated_at` until a slice makes posts mutable
+   (for example a curator-confirmed language).
    - **This guards against bugs; it does not restrict privileges.** The table owner (today the
      application role) can disable triggers, and `TRUNCATE` and
      `session_replication_role = replica` bypass it.
    - **Migrations:** a future migration that has to backfill `raw_records` must disable and
      re-enable the trigger in the same transaction, and say so in its review.
    - **Later hardening:** separate owner and runtime roles, and revoke
-     `UPDATE, DELETE, TRUNCATE` on `raw_records` from the runtime role.
+     `UPDATE, DELETE, TRUNCATE` on `raw_records` and `posts` from the runtime role.
 3. **Post identity and duplicates (D4).** A post is unique by
    `(project_id, source_platform, source_record_id)`.
    - **Duplicates:** a later record with the same key is a `duplicate`. It gets its own raw
@@ -46,11 +51,22 @@ exists. Authentication only arrives in M4.
    - **Records without a source ID** are rejected (no fingerprint-based deduplication in M2).
 4. **Project consistency in the database.** Child rows carry `project_id` and reference their
    parent through a composite FK to the parent's `(id, project_id)`. This covers
-   `import_batches` → `data_sources` and `raw_records` → `import_batches` now, and posts and
-   processing jobs later. A row can't point into another project even if service code is wrong.
+   `import_batches` → `data_sources` and `raw_records` → `import_batches`, and (amended in
+   M2-03b) `posts`, which reference their raw record through
+   `(raw_record_id, project_id, source_record_id)`: the database pins a post's identity to the
+   evidence it came from, so a post can't carry another record's ID or point into another
+   project. A rejected record has no `source_record_id` and can never be referenced. Posts carry
+   `uq_posts_id_project` for project-scoped children (`post_media`), and processing jobs follow
+   later. A row can't point into another project even if service code is wrong.
 5. **A data source's `source_platform` and `adapter` are immutable** once it has an import
    batch, because posts copy the platform into their identity key. The data-source service
-   enforces this, like the slug rule; there is no DB trigger in M2.
+   enforces this, like the slug rule; there is no DB trigger in M2. Amended in M2-03b: once a
+   data source has posts, the database also protects its platform. A post references
+   `(data_source_id, project_id, source_platform)`, so the platform of a data source with posts
+   can't change, and a post can't carry a platform different from its data source's. Between
+   the first import batch and the first post the platform is still protected only by the
+   service, and so is the immutability of `adapter` and the rule that the adapter's platform
+   matches the data source's.
 6. **Import API before authentication (D1).** The M2 ingestion routes are mounted only when
    `APP_ENV` is `development` or `test`, behind a single `get_current_actor` placeholder that
    M4-02 replaces. In production they don't exist (404). `uploaded_by_user_id` /
@@ -86,5 +102,7 @@ exists. Authentication only arrives in M4.
   research scale of hundreds to thousands of records per batch.
 - **Open (maintainer):** legal or ethical erasure. Removing a person's data will need an
   explicit, audited procedure that is allowed to bypass the append-only trigger. It must cover
-  `raw_records`, `posts` and the stored files, which application storage never deletes. It has
+  `raw_records`, `posts` (including `posts.source_metadata`, which holds `author_name`,
+  `facebook_id` and `page_name` outside the raw payload) and the stored files, which application
+  storage never deletes. It has
   to be designed before real data is imported (design §5.2, §11.4).

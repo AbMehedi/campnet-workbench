@@ -4,16 +4,12 @@ Synthetic data only. Negative cases assert the SQLSTATE and the constraint name,
 pass on the wrong error.
 """
 
-import hashlib
 import uuid
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from psycopg import errors as pg_errors
 from sqlalchemy import delete, select, text, update
-from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -25,120 +21,22 @@ from app.models import (
     RawRecord,
     RecordOutcome,
 )
-
-UNIQUE = "23505"
-CHECK = "23514"
-FOREIGN_KEY = "23503"
-RESTRICT = "23001"
-APPEND_ONLY = "55000"  # raised by the raw_records_append_only trigger
-
-# Bangla with combining marks, ZWJ/ZWNJ, emoji and Latin — synthetic text.
-MIXED_TEXT = "ক্ষিপ্র‍তা ‌পরীক্ষা 🇧🇩👩🏽‍💻 test কাল্পনিক পোস্ট"
-assert "‍" in MIXED_TEXT and "‌" in MIXED_TEXT  # guard against editors stripping them
-
-SHA_A = hashlib.sha256(b"a").hexdigest()
-SHA_B = hashlib.sha256(b"b").hexdigest()
-
-
-def _hex32() -> str:
-    return uuid.uuid4().hex
-
-
-def _expect_violation(
-    session: Session, sqlstate: str, constraint: str | None, action: Callable[[], object]
-) -> None:
-    with pytest.raises(IntegrityError) as excinfo:
-        with session.begin_nested():
-            action()
-            session.flush()
-    orig = excinfo.value.orig
-    assert isinstance(orig, pg_errors.Error)
-    assert orig.sqlstate == sqlstate
-    if constraint is not None:
-        assert orig.diag.constraint_name == constraint
-
-
-def _expect_db_error(
-    session: Session, sqlstate: str, action: Callable[[], object]
-) -> pg_errors.Error:
-    with pytest.raises(DBAPIError) as excinfo:
-        with session.begin_nested():
-            action()
-            session.flush()
-    orig = excinfo.value.orig
-    assert isinstance(orig, pg_errors.Error)
-    assert orig.sqlstate == sqlstate
-    return orig
-
-
-def _add(session: Session, obj: object) -> Callable[[], object]:
-    return lambda: session.add(obj)
-
-
-@pytest.fixture
-def project(db_session: Session) -> Project:
-    p = Project(slug=f"proj-{_hex32()[:8]}", name="Synthetic Project", default_language="bn")
-    db_session.add(p)
-    db_session.flush()
-    return p
-
-
-@pytest.fixture
-def source(db_session: Session, project: Project) -> DataSource:
-    s = _source(project)
-    db_session.add(s)
-    db_session.flush()
-    return s
-
-
-@pytest.fixture
-def batch(db_session: Session, source: DataSource) -> ImportBatch:
-    b = _batch(source)
-    db_session.add(b)
-    db_session.flush()
-    return b
-
-
-def _source(project: Project, **overrides: Any) -> DataSource:
-    fields: dict[str, Any] = {
-        "project_id": project.id,
-        "name": f"Synthetic source {_hex32()[:6]}",
-        "source_platform": "facebook",
-        "adapter": "apify.facebook_posts",
-    }
-    return DataSource(**(fields | overrides))
-
-
-def _batch(source: DataSource, **overrides: Any) -> ImportBatch:
-    fields: dict[str, Any] = {
-        "project_id": source.project_id,
-        "data_source_id": source.id,
-        "format": ImportFormat.JSONL,
-        "adapter": source.adapter,
-        "adapter_version": 1,
-        "app_version": "0.1.0",
-        "language_tag": "bn",
-        "file_storage_key": f"imports/{_hex32()}",
-        "file_sha256": SHA_A,
-        "file_byte_size": 123,
-    }
-    return ImportBatch(**(fields | overrides))
-
-
-def _record(batch: ImportBatch, **overrides: Any) -> RawRecord:
-    fields: dict[str, Any] = {
-        "project_id": batch.project_id,
-        "import_batch_id": batch.id,
-        "record_index": 0,
-        "line_number": 1,
-        "payload": {"postId": "9000000000000001"},
-        "payload_sha256": SHA_A,
-        "content_sha256": SHA_B,
-        "source_record_id": "9000000000000001",
-        "outcome": RecordOutcome.ACCEPTED,
-    }
-    return RawRecord(**(fields | overrides))
-
+from tests.integration.helpers import (
+    APPEND_ONLY,
+    CHECK,
+    FOREIGN_KEY,
+    MIXED_TEXT,
+    RESTRICT,
+    SHA_A,
+    UNIQUE,
+    _add,
+    _batch,
+    _expect_db_error,
+    _expect_violation,
+    _hex32,
+    _record,
+    _source,
+)
 
 # --- defaults and enum guards -------------------------------------------------------------
 

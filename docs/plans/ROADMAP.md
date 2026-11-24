@@ -27,7 +27,7 @@ reads the uploaded file from storage.
 - [x] M2-01 `data_sources`, `import_batches`, `raw_records` models + migration (raw_records append-only trigger)
 - [x] M2-02 Streaming JSON/JSONL parser + record issue codes (pure, synthetic fixtures)
 - [x] M2-03a Adapter registry + `apify.facebook_posts` v1 normalizer (pure, unit tests)
-- [ ] M2-03b `posts` model + migration (append-only trigger, composite FKs)
+- [x] M2-03b `posts` model + migration (append-only trigger, composite FKs)
 - [ ] M2-04 Import service: chunked, idempotent, `skip_existing`, `content_changed`
 - [ ] M2-04a Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
 - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)

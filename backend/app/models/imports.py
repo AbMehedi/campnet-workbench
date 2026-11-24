@@ -179,8 +179,11 @@ class RawRecord(Base):
             name="fk_raw_records_import_batch_project",
             ondelete="RESTRICT",
         ),
-        # Target for posts (step 4): a post can only reference a raw record of its own project.
-        UniqueConstraint("id", "project_id", name="uq_raw_records_id_project"),
+        # Target for posts: a post can only reference a raw record of its own project that
+        # carries the post's own source_record_id.
+        UniqueConstraint(
+            "id", "project_id", "source_record_id", name="uq_raw_records_id_project_source_id"
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
