@@ -3,6 +3,8 @@
 Date: 2026-11-24
 Status: Accepted
 Amended: 2026-11-24, M2-03a (§3 fingerprint without URLs; §9 no author fallback)
+Amended: 2026-11-24, M2-04a (§3 what `content_changed` compares with, rejected records are not an
+occurrence of their key; §4 rejected rows may carry a source ID)
 Amended: 2026-11-24, M2-03b (§2 posts are append-only; §4 posts' identity FK; §5 platform FK; open erasure covers `posts.source_metadata`)
 Roadmap: M2 · Plan: `docs/plans/M2-implementation.md` (decisions D1–D8)
 
@@ -39,7 +41,15 @@ exists. Authentication only arrives in M4.
    `(project_id, source_platform, source_record_id)`.
    - **Duplicates:** a later record with the same key is a `duplicate`. It gets its own raw
      record, and no post is created or changed (`skip_existing`, the only policy in M2).
-   - **`content_changed`:** it compares an adapter-defined fingerprint of the *normalized
+   - **`content_changed`:** (amended in M2-04a) a duplicate is compared with the fingerprint of
+     the raw record that **created the post**, never with the latest duplicate. Posts are
+     immutable, so that is the one fixed point: if scrapes 2 and 3 equal each other but differ
+     from scrape 1, both are `content_changed = true`.
+   - **Rejected records are not an occurrence of their key** (amended in M2-04a). A record
+     rejected by the adapter may still carry its `source_record_id`, but it is neither entered
+     in the in-batch comparison nor looked up among existing posts. A valid record that follows
+     it with the same ID is `accepted` and gets a post.
+   - **What is fingerprinted:** it compares an adapter-defined fingerprint of the *normalized
      content*: text, publication time and media references (position, type, source media ID).
      It excludes engagement counts, so a re-scrape with new like counts is not "changed". It
      also excludes **all URLs** (amended in M2-03a): the scraper's photo URLs are signed CDN
@@ -55,7 +65,10 @@ exists. Authentication only arrives in M4.
    M2-03b) `posts`, which reference their raw record through
    `(raw_record_id, project_id, source_record_id)`: the database pins a post's identity to the
    evidence it came from, so a post can't carry another record's ID or point into another
-   project. A rejected record has no `source_record_id` and can never be referenced. Posts carry
+   project. A rejected record may carry the `source_record_id` the adapter read (amended in M2-04a: it is
+   kept for the report), and the database would let a post reference such a row; only the import
+   service, which creates posts for accepted records alone, prevents it. A rejected record with
+   no readable ID (NULL) can never be referenced. Posts carry
    `uq_posts_id_project` for project-scoped children (`post_media`), and processing jobs follow
    later. A row can't point into another project even if service code is wrong.
 5. **A data source's `source_platform` and `adapter` are immutable** once it has an import

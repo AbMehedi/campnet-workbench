@@ -1,0 +1,162 @@
+"""Import service: decide each record's outcome and store it (M2 plan step 5, M2-04a).
+
+Every function takes the caller's ``Session`` and never commits. Raw payloads are inserted once
+and never changed (AGENTS.md rule 4). Nothing here puts record values, post text or paths into a
+result or an exception message (rule 6).
+"""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.ingestion.adapters import NormalizedRecord, SourceAdapter
+from app.ingestion.issues import FileErrorCode, ImportFileError
+from app.ingestion.parsers import ParsedRecord, canonical_json_sha256
+from app.models import DataSource, ImportBatch, RecordOutcome
+from app.repositories import posts, raw_records
+
+_LOCK_SQL = text(
+    "SELECT pg_advisory_xact_lock("
+    "hashtextextended('campnet.import:' || CAST(:project_id AS text), 0))"
+)
+
+
+class ImportInvariantError(Exception):
+    """A parsed record broke the parser's contract. The message is fixed: it carries no data."""
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkResult:
+    accepted: int
+    duplicate: int
+    rejected: int
+
+
+@dataclass(frozen=True, slots=True)
+class _Prepared:
+    record: ParsedRecord
+    normalized: NormalizedRecord | None  # None: the parser already rejected the record
+    payload_sha256: str | None
+    issues: list[dict[str, str | None]]
+
+
+def verify_batch_adapter(session: Session, batch: ImportBatch, adapter: SourceAdapter) -> None:
+    """Raise ``ImportFileError(ADAPTER_MISMATCH)`` unless the adapter fits the batch.
+
+    Without this, a wrong platform would surface as a chunk-level foreign-key violation.
+    """
+    data_source = session.get(DataSource, batch.data_source_id)
+    if (
+        data_source is None
+        or batch.adapter != adapter.adapter_id
+        or batch.adapter_version != adapter.version
+        or data_source.adapter != adapter.adapter_id
+        or data_source.source_platform != adapter.source_platform
+    ):
+        raise ImportFileError(FileErrorCode.ADAPTER_MISMATCH)
+
+
+def _prepare(adapter: SourceAdapter, record: ParsedRecord) -> _Prepared:
+    payload = record.payload
+    payload_sha256 = canonical_json_sha256(payload) if payload is not None else None
+    if record.issue is not None:  # the parser rejected it: the adapter never sees it
+        return _Prepared(record, None, payload_sha256, [record.issue.to_json()])
+    if payload is None:
+        raise ImportInvariantError("a parsed record has neither a payload nor an issue")
+    normalized = adapter.normalize(payload)
+    return _Prepared(record, normalized, payload_sha256, [i.to_json() for i in normalized.issues])
+
+
+def import_chunk(
+    session: Session,
+    *,
+    batch: ImportBatch,
+    adapter: SourceAdapter,
+    records: Sequence[ParsedRecord],
+) -> ChunkResult:
+    """Decide the outcome of each record, then insert the raw records and the posts.
+
+    Not idempotent: replaying a chunk violates ``uq_raw_records_batch_index``. Retry safety
+    belongs to the caller that chunks the file (M2-04b).
+    """
+    # Serialize imports per project until the transaction ends, so reading the existing posts
+    # and inserting the new ones can't race. Relies on READ COMMITTED (the engine's default).
+    session.execute(_LOCK_SQL, {"project_id": str(batch.project_id)})
+    verify_batch_adapter(session, batch, adapter)
+
+    prepared = [_prepare(adapter, record) for record in records]
+    candidates = {
+        n.source_record_id
+        for p in prepared
+        if (n := p.normalized) is not None and n.post is not None and n.source_record_id
+    }
+    # Content hash of each existing post's raw record. Rejected records never read or write it:
+    # they are not an occurrence of their key (ADR 0006 §3).
+    baseline = posts.find_by_source_ids(
+        session, batch.project_id, adapter.source_platform, candidates
+    )
+
+    raw_rows: list[dict[str, Any]] = []
+    post_rows: list[dict[str, Any]] = []
+    counts = {outcome: 0 for outcome in RecordOutcome}
+    for p in prepared:
+        record, normalized = p.record, p.normalized
+        raw_id = uuid.uuid7()
+        post = normalized.post if normalized else None
+        key = normalized.source_record_id if normalized else None
+        sha = normalized.content_sha256 if normalized else None
+        content_changed: bool | None = None
+        if normalized is None or post is None or key is None or sha is None:
+            outcome = RecordOutcome.REJECTED
+            sha = None
+        elif key in baseline:
+            outcome = RecordOutcome.DUPLICATE
+            content_changed = sha != baseline[key]
+        else:
+            outcome = RecordOutcome.ACCEPTED
+            baseline[key] = sha  # a later duplicate in this chunk compares with the first
+            post_rows.append(
+                {
+                    "id": uuid.uuid7(),
+                    "project_id": batch.project_id,
+                    "data_source_id": batch.data_source_id,
+                    "raw_record_id": raw_id,
+                    "source_platform": adapter.source_platform,
+                    "source_record_id": key,
+                    "source_url": post.source_url,
+                    "published_at": post.published_at,
+                    "text_original": post.text_original,
+                    "language_tag": batch.language_tag,
+                    "author_ref": post.author_ref,
+                    "source_metadata": post.source_metadata,
+                }
+            )
+        counts[outcome] += 1
+        raw_rows.append(
+            {
+                "id": raw_id,
+                "project_id": batch.project_id,
+                "import_batch_id": batch.id,
+                "record_index": record.index,
+                "line_number": record.line_number,
+                "payload": record.payload,
+                "payload_sha256": p.payload_sha256,
+                "content_sha256": sha,
+                "source_record_id": key,
+                "outcome": outcome,
+                "issues": p.issues,
+                "content_changed": content_changed,
+            }
+        )
+
+    raw_records.insert_many(session, raw_rows)  # raw records first: posts reference them
+    posts.insert_many(session, post_rows)
+    return ChunkResult(
+        accepted=counts[RecordOutcome.ACCEPTED],
+        duplicate=counts[RecordOutcome.DUPLICATE],
+        rejected=counts[RecordOutcome.REJECTED],
+    )
