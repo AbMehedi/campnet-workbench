@@ -73,6 +73,8 @@ class ParsedRecord:
     line_number: int | None  # 1-based physical line (JSONL only)
     payload: dict[str, object] | None  # None when the record can't be read or stored
     issue: Issue | None
+    # Bytes of the record as read, for sizing a chunk. 0 for a rejected record: no payload is kept.
+    byte_size: int = 0
 
 
 def canonical_json_sha256(payload: object) -> str:
@@ -179,7 +181,7 @@ def _decode_record(
     problem = find_unstorable_text(value)
     if problem is not None:
         return _rejected(index, line_number, problem)
-    return ParsedRecord(index, line_number, value, None)
+    return ParsedRecord(index, line_number, value, None, len(raw))
 
 
 # --- reading --------------------------------------------------------------------------------
