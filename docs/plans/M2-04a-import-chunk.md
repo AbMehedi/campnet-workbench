@@ -3,6 +3,11 @@
 Status: **approved by the maintainer, 2026-11-24** (advisor review applied; the four open
 questions were answered: keep the ID on rejected rows, `hide_parameters=True` now, accept the
 size, split 04b later). Branch `feat/M2-04a-import-chunk`, from `main`.
+
+> **Renumbered after merge (2026-11-24):** M2-04b was split again. Below, "M2-04b" means M2-04b
+> (`finalize_batch`) or M2-04c (`run_import`, chunking, retry, concurrency), and "M2-04c"
+> (fixtures, CLI) means M2-04d.
+
 Part of [M2-implementation.md](M2-implementation.md), step 5. That step is split in two by who
 owns the transaction (decided with the maintainer, 2026-11-24):
 
@@ -13,7 +18,7 @@ owns the transaction (decided with the maintainer, 2026-11-24):
   `finalize_batch` moved there on 2026-11-24 (maintainer's choice) to keep both parts near the
   size rule.
 
-The roadmap's old M2-04a (fixtures, demo generator, dev CLI) becomes **M2-04c**.
+The roadmap's old M2-04a (fixtures, demo generator, dev CLI) became M2-04c, now **M2-04d**.
 
 ## Goal
 Given one chunk of parsed records, an adapter and an import batch, decide the outcome of every
@@ -120,7 +125,8 @@ that repeats a key from an earlier chunk is a `duplicate` of that post.
 `import_chunk` is **not idempotent**: replaying a chunk (same `record_index`) raises
 `uq_raw_records_batch_index`. Retry safety is `run_import`'s job (M2-04b, via
 `existing_record_indexes`). It also does not refuse a batch that already has `completed_at`;
-that guard needs `ImportBatchStateError` and arrives with `finalize_batch` in M2-04b.
+M2-04b added that guard: `import_chunk` now raises `ImportBatchStateError` for a missing or
+finalized batch, checked in the database right after the lock.
 
 ## Rules that must hold (AGENTS.md)
 - Rule 4: raw payloads are inserted once and read back equal to the parsed input; no UPDATE or
@@ -184,7 +190,7 @@ that guard needs `ImportBatchStateError` and arrives with `finalize_batch` in M2
 `run_import`, `finalize_batch` with `ImportBatchStateError`, `existing_record_indexes`, chunk
 sizing and the byte cap, the `committed_sessionmaker` fixture, the concurrency and retry tests,
 the job and HTTP layers, media (`NormalizedRecord.media` is ignored here), the fixture files and
-the CLI (M2-04c).
+the CLI (M2-04d).
 
 Notes carried to the M2-04b plan (from the advisor review):
 - `finalize_batch`: counts in one `SELECT count(*), count(*) FILTER (WHERE outcome = …)` with
