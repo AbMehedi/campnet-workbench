@@ -82,8 +82,11 @@ unintended duplicates or loss of the original payload. The maintainer verifies t
     the text was empty.
 - **Timestamps:**
   - `time` (ISO 8601 with offset or `Z`) is converted to UTC.
-  - If `time` is missing, `timestamp` (epoch **seconds**) is used, as UTC.
-  - A naive timestamp gives `published_at = NULL` plus the warning `naive_timestamp`.
+  - If `time` is absent, invalid, out of range or naive, a valid `timestamp` (epoch **seconds**)
+    is used, as UTC; when both are valid and differ by more than 1 s, `time` wins with a
+    `timestamp_mismatch` warning (step 4 table).
+  - A naive `time` gives the warning `naive_timestamp` and is not used: `published_at` falls back
+    to a valid `timestamp`, else `NULL` (step 4 table).
   - The original values are always kept in `source_metadata`.
 - **Files and parsing:**
   - Files must be UTF-8; a UTF-8 BOM is tolerated.
@@ -147,7 +150,7 @@ New packages/modules (created only in the step that needs them):
 ```
 backend/app/
   ingestion/{__init__,issues,parsers}.py
-  ingestion/adapters/{__init__,apify_facebook_posts}.py      # registry + first adapter
+  ingestion/adapters/{__init__,base,apify_facebook_posts}.py # registry, types, first adapter
   storage/{__init__,base,local}.py
   models/{source,imports,post,job,media}.py
   repositories/{__init__,posts,raw_records,jobs,media}.py
@@ -256,7 +259,7 @@ Use the helpers in `app/models/mixins.py`: `uuid_pk`, `created_at_column`, `upda
 | name | varchar(200) NOT NULL | `ck_data_sources_name_not_blank`; unique `uq_data_sources_project_name` (project_id, name) |
 | description | text NOT NULL default `''` | |
 | source_platform | varchar(32) COLLATE "C" NOT NULL | `ck_data_sources_platform_format`: `^[a-z0-9_]+$` |
-| adapter | varchar(64) COLLATE "C" NOT NULL | `ck_data_sources_adapter_format`: `^[a-z0-9_]+(\.[a-z0-9_]+)*$`; must exist in the registry (service check, step 4) |
+| adapter | varchar(64) COLLATE "C" NOT NULL | `ck_data_sources_adapter_format`: `^[a-z0-9_]+(\.[a-z0-9_]+)*$`; must exist in the registry (service check, step 6) |
 | created_at, updated_at | timestamptz | |
 
 `import_batches`
@@ -457,90 +460,424 @@ then decode each record with the **same** strict `json.loads`. Consequences, all
   stored payloads with that in mind. The original file stays the authority.
 - **No dependency changes** in this step.
 
-### Step 4 — M2-03 `posts` + adapter registry + `apify.facebook_posts` v1
+### Step 4 — M2-03a/M2-03b `posts`, adapter registry, `apify.facebook_posts` v1
+
+**Decided with the maintainer (2026-11-24), after re-reading the actor README:**
+- **Split:** M2-03a (registry + adapter; pure, unit tests, no migration) is built first, then
+  M2-03b (`posts` model + migration). Two branches, two reviews.
+  Estimated size: 03a ≈ 330 code + ≈ 400 test lines; 03b ≈ 200 code + ≈ 300 test lines.
+  **Size exception (approved with this plan):** the §4 ~400-line rule counts tests, so both
+  slices are accepted above it at these estimates. If 03a goes past ~800 changed lines, stop and
+  propose moving the media mapping to its own slice.
+- **Fingerprint without URLs.** README photo URLs (`photo_image.uri`, `thumbnail`) are signed
+  CDN URLs with `oh=`/`oe=` (expiry) parameters and change between scrapes. Post URLs aren't
+  content. `content_sha256` = text + `published_at` + media references `[position, __typename, id]`.
+  ADR 0006 §3 is amended in 03a.
+- **`author_ref` = `user.id` only.** `facebookId` is not documented in the README; it equals
+  `user.id` in page-authored examples but may be the page for other posts. No fallback;
+  `facebookId` is kept in `source_metadata.facebook_id`. ADR 0006 §9 is amended in 03a.
+- **Posts are append-only in M2**, enforced by a trigger like `raw_records`. No `updated_at`
+  until a slice makes posts mutable (e.g. curator-confirmed language).
+- **The adapter is pure:** no clock, no I/O, deterministic. The same payload always gives an equal
+  `NormalizedRecord`, so a post and its fingerprint can be re-derived from the parsed original
+  file forever (not from the stored `jsonb`, whose numbers can change type; step 3 note).
+- **The D4 key's platform is DB-enforced:** posts reference the data source through
+  `(data_source_id, project_id, source_platform)`.
+
+#### Step 4a — M2-03a Adapter registry + `apify.facebook_posts` v1 (pure)
+Branch `feat/M2-03a-apify-adapter`.
+
 Files:
-- `backend/app/models/post.py`
-- `backend/app/models/__init__.py`
-- the migration `<rev>_posts.py`
-- `backend/app/ingestion/adapters/__init__.py` (registry)
-- `backend/app/ingestion/adapters/apify_facebook_posts.py`
+- `backend/app/ingestion/issues.py`: add `DUPLICATE_MEDIA_ID = "duplicate_media_id"` to the
+  adapter codes (codes are only ever added).
+- `backend/app/ingestion/adapters/base.py`: the types, the `SourceAdapter` Protocol and
+  `UnknownAdapterError` (no imports from the other adapter modules, so there is no import cycle).
+- `backend/app/ingestion/adapters/__init__.py`: the registry (`build_registry`, `ADAPTERS`,
+  `get_adapter`); re-exports the public names from `base`.
+- `backend/app/ingestion/adapters/apify_facebook_posts.py`: the v1 adapter (imports `base`).
+- `backend/tests/unit/test_adapter_registry.py`
 - `backend/tests/unit/test_adapter_apify_facebook_posts.py`
-- `backend/tests/integration/test_post_model.py`
+- `docs/architecture/decisions/0006-ingestion-provenance-and-duplicates.md`: amend
+  - §3: the fingerprint covers text, publication time and media references (position, type,
+    source media ID); it excludes engagement counts and **all URLs**, because signed CDN URLs
+    change between scrapes;
+  - §9: `author_ref` is `user.id` as received, with no fallback to `facebookId`;
+  - add an "Amended: <date>, M2-03a" line under Status.
+- `docs/plans/ROADMAP.md`: tick M2-03a.
 
-`posts`
+No database access, no migration. The adapter modules import nothing from `app.models` or
+`app.db` themselves (tests may import `app.models.source` for the pattern constants;
+`app.ingestion.parsers`, which provides `canonical_json_sha256`, already imports
+`app.models.imports` for `ImportFormat`, and that's fine).
 
-| column | type | notes |
-|---|---|---|
-| id | uuid PK | |
-| project_id | uuid NOT NULL FK projects RESTRICT | index `(project_id, published_at)` |
-| data_source_id | uuid NOT NULL | the source that first imported it; composite FK (data_source_id, project_id) → `data_sources(id, project_id)` |
-| raw_record_id | uuid NOT NULL, unique | the record that created it; composite FK (raw_record_id, project_id) → `raw_records(id, project_id)` |
-| source_platform | varchar(32) COLLATE "C" NOT NULL | |
-| source_record_id | varchar(256) COLLATE "C" NOT NULL | not blank |
-| source_url | text NULL | never fetched |
-| published_at | timestamptz NULL | UTC |
-| text_original | text NULL | exact; no normalization |
-| language_tag | varchar(35) NOT NULL | not blank |
-| author_ref | varchar(256) COLLATE "C" NULL | raw platform author ID (D8) |
-| source_metadata | jsonb NOT NULL default `'{}'` | |
-| created_at, updated_at | timestamptz | |
+**Types (`adapters/base.py`)** — all dataclasses `frozen=True, slots=True`:
+- `MediaRef`: `position: int`, `source_media_id: str | None`, `source_url: str | None`,
+  `media_type: Literal["image"]`, `declared_width: int | None`, `declared_height: int | None`,
+  `source_metadata: dict[str, object]`.
+- `NormalizedPost`: `source_url: str | None`, `published_at: datetime | None` (tz-aware UTC),
+  `text_original: str | None`, `author_ref: str | None`, `source_metadata: dict[str, object]`.
+  `language_tag`, `project_id`, `data_source_id`, `raw_record_id` and `source_platform` are not
+  here: step 5 takes them from the batch and the adapter.
+- `NormalizedRecord`: `source_record_id: str | None`, `post: NormalizedPost | None`,
+  `media: tuple[MediaRef, ...]`, `issues: tuple[Issue, ...]`, `content_sha256: str | None`.
+  Invariants, checked in `__post_init__` (raise `ValueError` with a **fixed message**; never
+  interpolate `self` or any field value). Together they guarantee the `raw_records` CHECKs
+  `kept_has_identity` and `rejected_has_no_content`:
+  - `post is None` ⇔ some issue has `Severity.ERROR` ⇔ `content_sha256 is None`;
+  - `post is None` ⇒ `media == ()`;
+  - `post is not None` ⇒ `source_record_id is not None`;
+  - `content_sha256`, when set, fullmatches `[0-9a-f]{64}`;
+  - `source_record_id`, when set, is not blank and is at most 256 code points;
+  - `post.published_at`, when set, is tz-aware with `utcoffset() == timedelta(0)`.
+  - `source_record_id` is set whenever `postId` is valid, even if the record is rejected for
+    another reason (the report shows it; `raw_records.source_record_id` is nullable).
+- **Rule 6, no content in reprs:** declare `text_original`, `author_ref`, `source_url` and
+  `source_metadata` (on `NormalizedPost` and `MediaRef`) with `field(repr=False)`, so a logged
+  object or a `%r` never carries post content.
+- `class SourceAdapter(Protocol)`: read-only properties `adapter_id: str`, `version: int`,
+  `source_platform: str`; method `normalize(self, payload: Mapping[str, object]) -> NormalizedRecord`.
+  The v1 class satisfies it with plain attributes (a test assigns an instance to a
+  `SourceAdapter`-typed variable so mypy checks conformance).
+- `class UnknownAdapterError(KeyError)`; its message names only the requested adapter ID and
+  version (never record data).
+- Registry (`adapters/__init__.py`): `build_registry(adapters: Iterable[SourceAdapter]) ->
+  Mapping[tuple[str, int], SourceAdapter]` raises `ValueError` on a duplicate
+  `(adapter_id, version)`; `ADAPTERS = build_registry((ApifyFacebookPostsV1(),))`, so a duplicate
+  fails at import time.
+- `get_adapter(adapter_id: str, version: int | None = None) -> SourceAdapter`: `None` = the
+  highest registered version of that ID; unknown ID or version → `UnknownAdapterError`.
 
-Unique `uq_posts_source_identity` on (project_id, source_platform, source_record_id) — the D4 key.
+**`apify.facebook_posts` v1** (`adapter_id="apify.facebook_posts"`, `version=1`,
+`source_platform="facebook"`). Field names from the actor's public README example, checked
+2026-11-24; unknown fields stay only in `raw_records.payload`.
 
-Registry (`adapters/__init__.py`):
-- `class SourceAdapter(Protocol)` with:
-  - `adapter_id: str`
-  - `version: int`
-  - `source_platform: str`
-  - `def normalize(self, payload: Mapping[str, object]) -> NormalizedRecord`
-- `@dataclass(frozen=True) class NormalizedRecord` with:
-  - `source_record_id: str | None`
-  - `post: NormalizedPost | None`, which is `None` when there are errors
-  - `media: tuple[MediaRef, ...]`
-  - `issues: tuple[Issue, ...]`
-  - `content_sha256: str | None`
-- `NormalizedPost` has the fields `source_url`, `published_at`, `text_original`, `author_ref`
-  and `source_metadata`.
-- `MediaRef` has the fields `position`, `source_media_id`, `source_url`, `media_type`
-  (`"image"`), `declared_width`, `declared_height` and `source_metadata`.
-- `get_adapter(adapter_id: str, version: int | None = None) -> SourceAdapter` raises `KeyError`
-  for an unknown adapter. `None` means the latest version.
-- `ADAPTERS` is a dict keyed by `(adapter_id, version)`.
-
-`apify.facebook_posts` v1 mapping (field names from the actor's public README example, verified
-2026-11-24; real exports may contain more fields, which stay in the raw payload):
+General rules:
+- **JSON `null` counts as absent** for every field below (the value is still in the raw payload).
+- **No coercion.** Strings must be `str`; integers are `type(x) is int` (so `bool` is rejected);
+  floats are accepted only for `timestamp`. Numeric IDs are not turned into strings.
+- **Blank** means `not value.strip()`. **Length** limits count code points (as `varchar` does).
+- **Severity:** only `postId` problems and a non-string `text` are errors (record rejected).
+  Every other problem is a warning; the value becomes `None` or the media item is skipped.
+- **Issue `field`** is a path such as `postId`, `user.id`, `media[2].photo_image.width`; it never
+  contains a value (rule 6).
+- **Every row is always evaluated**, whatever earlier rows found: a rejected record reports every
+  issue, errors and warnings, so step 5 stores the full list.
+- **Issue order** follows the table order (postId, text, url, time/timestamp, user, media in
+  index order), so tests can compare tuples. Within the `published_at` row: the `time` issue,
+  then the `timestamp` issue, then `timestamp_mismatch` or `missing_timestamp`.
+- **Regexes** are applied with `re.fullmatch` (never `re.match` with `$`, which in Python also
+  matches before a trailing `\n`).
+- **Valid URL:** a `str` in which no character is whitespace (`ch.isspace()`) or in a Unicode
+  category starting with `C` (`unicodedata.category`), so NBSP, U+0085 and U+2028 are rejected.
+  Known consequence: this also rejects ZWJ/ZWNJ (category Cf) and private-use characters, so a
+  Bangla IRI containing ZWNJ becomes `invalid_url` (a warning; the raw payload keeps the value);
+  `urlsplit` scheme `http` or `https` (case-insensitive); a non-empty `hostname`. `urlsplit`
+  raising `ValueError` = invalid.
+- **Timestamp range** R = [2004-01-01T00:00:00Z, 2100-01-01T00:00:00Z). Fixed, no clock. The
+  check applies to the UTC instant; a naive value is compared with R's bounds with `tzinfo`
+  dropped.
+- **Strict `time` grammar.** `datetime.fromisoformat` accepts far more than ISO 8601 (any
+  one-character separator, basic format, week dates, hour-only, and in Python 3.14 even
+  `24:00:00`, which it rolls over to the next day). So `time` must first fullmatch
+  `[0-9]{4}-[0-9]{2}-[0-9]{2}(T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})?)?`;
+  only then is `fromisoformat` called.
+  - The grammar is what rejects hour 24. It uses `[0-9]`, not `\d`, because `\d` also matches
+    Bengali digits.
+  - Invalid calendar dates and offsets beyond ±23:59 pass the grammar but make `fromisoformat`
+    raise `ValueError`.
+  - `fromisoformat` **truncates** fractions beyond 6 digits (it doesn't round); `published_at`
+    and the fingerprint get the truncated value.
+  - Parsing and `.astimezone(UTC)` are both wrapped in `except (ValueError, OverflowError)`
+    (`0001-01-01T00:00:00+06:00` overflows). The `timestamp` path catches
+    `(OverflowError, ValueError)` too.
+- **Integer sinks:** an integer stored later in a PostgreSQL `integer` column must be in
+  `1 … 2**31 - 1`; larger values are treated as invalid, never passed on (a `DataError` would fail
+  the whole import chunk).
+- Values copied into `source_metadata` are `copy.deepcopy`'d verbatim (any JSON type, not
+  validated). The adapter never mutates `payload`.
 
 | target | source | rules |
 |---|---|---|
-| source_record_id | `postId` | required **string**, non-blank, ≤ 256 → else `missing_field`/`invalid_type`/`blank_value`/`value_too_long` (error) |
-| source_url | `url` | string starting `http://` or `https://`, else `invalid_url` (warning) and NULL |
-| published_at | `time` → else `timestamp` | `time`: `datetime.fromisoformat` (accepts `Z`); tz-aware → UTC; naive → `naive_timestamp` (warning), then try `timestamp`. `timestamp`: int/float (not bool) epoch **seconds** in [2004-01-01, now + 1 day] else `invalid_timestamp` (warning). Both valid but > 1 s apart → `timestamp_mismatch` (warning), use `time`. Neither → `missing_timestamp` (warning), NULL |
-| text_original | `text` | absent → NULL; string → exact; other type → `invalid_type` (error) |
-| author_ref | `user.id` (string) → else `facebookId` | absent → `missing_author` (warning), NULL |
-| source_metadata | — | `{"adapter": "apify.facebook_posts", "adapter_version": 1, "time_original", "timestamp_original", "page_name": pageName, "page_url": facebookUrl, "top_level_url": topLevelUrl, "facebook_id": facebookId, "author_name": user.name, "link": link, "input_url": inputUrl, "engagement": {likes, comments, shares, topReactionsCount, viewsCount, reaction*Count…}}` — include only keys present; never invent values |
-| media | `media[]` | for each item at index *i*: `__typename == "Photo"` → `MediaRef(position=i, source_media_id=id (str or None), source_url=photo_image.uri or thumbnail, declared_width/height=photo_image.width/height (ints or None), source_metadata={"platform_alt_text": ocrText, "permalink": url})`; other typenames → `unsupported_media_type` (warning), skipped (position *i* left as a gap). `media` absent → no refs; not a list → `invalid_type` (warning) |
+| `source_record_id` | `postId` | absent → `missing_field`; not `str` → `invalid_type`; blank → `blank_value`; > 256 → `value_too_long` (all **error**, field `postId`). Otherwise verbatim (not stripped). |
+| `text_original` | `text` | absent → `None` (no issue); `str` → verbatim, `''` stays `''`; other type → `invalid_type` (**error**, `text`). |
+| `source_url` | `url` | absent → `None`; valid URL → verbatim; anything else → `invalid_url` (warning, `url`), `None`. |
+| `published_at` | `time`, then `timestamp` | **`time`**, in this order: not `str`, fails the strict grammar, `fromisoformat` or `astimezone` raises, or outside R → `invalid_timestamp` (warning, `time`) and nothing else for `time`; otherwise naive (incl. date-only) → `naive_timestamp` (warning, `time`); otherwise aware → `.astimezone(UTC)`. **`timestamp`:** not int/float (bool rejected), `EPOCH + timedelta(seconds=x)` overflows, or outside R → `invalid_timestamp` (warning, `timestamp`); epoch **seconds**, fractions kept to µs. **Result:** valid `time` wins; if `timestamp` is also valid and `abs(difference) > 1 s` → `timestamp_mismatch` (warning, `timestamp`). Else valid `timestamp`. Else `None`. `missing_timestamp` (warning, `time`) only when **both** are absent. A naive `time` is never compared with `timestamp`. |
+| `author_ref` | `user.id` | `user` absent or `user.id` absent → `missing_author` (warning, `user.id`); `user` not an object → `invalid_type` (warning, `user`); `user.id` not `str` → `invalid_type`, blank → `blank_value`, > 256 → `value_too_long` (warnings, `user.id`). All → `None`. **No fallback** to `facebookId`. |
+| `source_metadata` | — | Always `adapter: "apify.facebook_posts"`, `adapter_version: 1`. Then, only for present keys: `time_original` ← `time`, `timestamp_original` ← `timestamp` (verbatim, even when invalid), `page_name` ← `pageName`, `page_url` ← `facebookUrl`, `top_level_url` ← `topLevelUrl`, `facebook_id` ← `facebookId`, `link` ← `link`, `input_url` ← `inputUrl`, `author_name` ← `user.name` (only if `user` is an object). `engagement` = object of the present keys `likes`, `comments`, `shares`, `topReactionsCount`, `viewsCount` and every top-level key that fullmatches `reaction[A-Z][A-Za-z]*Count`, under their source names; omitted when empty. Nothing else is copied (`feedbackId`, `collaborators`, `textReferences`, `pageAdLibrary`, `user.profileUrl`, `user.profilePic`, … stay in the raw payload). |
+| `media` | `media[]` | absent → `()`; not a list → `invalid_type` (warning, `media`), `()`. For item *i*: not an object → `invalid_type` (warning, `media[i]`), skipped; `__typename` not exactly `"Photo"` (incl. absent) → `unsupported_media_type` (warning, `media[i].__typename`), skipped. A Photo gives `MediaRef(position=i, media_type="image", …)`: **`source_media_id`** ← `id` (absent → `None`; not `str` → `invalid_type`, blank → `blank_value`, > 256 → `value_too_long`, warnings at `media[i].id`, → `None`); an `id` already used by an earlier Photo of this record → `duplicate_media_id` (warning, `media[i].id`), item skipped, and processing of that item stops there (no `photo_image`/`uri`/`width` issues for it). **`photo_image`** not an object → `invalid_type` (warning, `media[i].photo_image`), treated as absent. **`source_url`** ← `photo_image.uri` if a valid URL, else `thumbnail` if a valid URL, else `None`; each inspected value that is present but invalid → `invalid_url` (warning, its path); `thumbnail` is inspected only when `uri` isn't valid. **`declared_width`/`declared_height`** ← `photo_image.width`/`height`: `int` in `1 … 2**31 - 1` → value; absent → `None`; anything else (incl. bool, 0, negative, `2**31`) → `invalid_type` (warning), `None`. **`source_metadata`**: `platform_alt_text` ← `ocrText`, `permalink` ← `url`, present keys only, verbatim. `ocrText` is the platform's generated description, **never OCR**. Skipped items leave gaps in positions. |
 
-`content_sha256` is the SHA-256 of the canonical JSON of
-`{"text": text_original, "published_at": iso_or_null, "source_url": …, "media": [[position, source_media_id, source_url], …]}`.
-Engagement counts are left out, so a re-scrape whose likes changed is **not** reported as
-`content_changed`.
+Video posts in the README have no `media` array (top-level `viewsCount`), so they import as
+posts without media refs; `viewsCount` lands in `engagement`.
 
-Tests:
-- **Unit:**
-  - every mapping row, including bool rejected as a timestamp, the epoch bounds and the
-    1-second mismatch tolerance;
-  - `text` is preserved byte-exact for Bangla, combining marks, ZWJ/ZWNJ, emoji and mixed script;
-  - unknown extra fields are ignored and not lost: the raw payload is untouched, and the adapter
-    must not mutate its input (pass a deep-frozen copy or compare before and after);
-  - `content_sha256` is stable when only engagement changes and differs when text changes;
-  - registry lookup of the latest and exact versions, and `KeyError` for an unknown adapter.
-- **Integration:**
-  - the `posts` constraints;
-  - `uq_posts_source_identity` (SQLSTATE `23505` plus the constraint name);
-  - the same `source_record_id` is allowed on a different platform or a different project;
-  - `COLLATE "C"` on the key columns.
+**Fingerprint.** Only when the record has no error:
+```python
+content_sha256 = canonical_json_sha256({          # app.ingestion.parsers
+    "text": text_original,                         # str | None ('' and None differ)
+    "published_at": published_at.isoformat() if published_at else None,   # UTC, "+00:00"
+    "media": [[i, typename, media_id] for i, item in enumerate(media_list)],
+})
+```
+- `media_list` is the raw `media` value if it is a list, else `[]`; it covers **every** item,
+  including skipped ones: `typename` = `item["__typename"]` and `media_id` = `item["id"]` when
+  the item is an object and the value is a `str` (verbatim, not validated), else `None`.
+- Excluded: post `url`, media URLs, engagement, page/author fields, `ocrText`.
+- By design: `text: null` and absent `text` fingerprint the same; a non-list `media` and absent
+  `media` fingerprint the same; a `duplicate_media_id` item still appears in the media list.
+- The definition is frozen for v1. Changing it needs `apify.facebook_posts` v2 and an ADR.
 
-Acceptance: the full suite passes; the migration round trip passes.
+Tests (unit; synthetic values only: 16-digit IDs starting with `9`, `https://www.example.com/…`,
+text containing "কাল্পনিক পোস্ট"; field names from the README, never its values):
+- **Registry** (`test_adapter_registry.py`): latest and exact lookup; unknown ID and unknown
+  version → `UnknownAdapterError`, which is a `KeyError`; `build_registry` with two adapters of
+  the same `(adapter_id, version)` → `ValueError`; every registered adapter fullmatches
+  `ADAPTER_PATTERN` / `PLATFORM_PATTERN` from `app.models.source` (`re.fullmatch`), has
+  `version > 0`, and is keyed by its own `(adapter_id, version)`.
+- **Invariants:** for each `NormalizedRecord` invariant, constructing a violating instance raises
+  `ValueError`, and the message contains none of the values passed in.
+- **Repr:** `repr()` of a normalized record built from the mixed Bangla record contains none of
+  its text, author or URL strings.
+- **A complete synthetic record** gives zero issues and the exact expected `NormalizedRecord`.
+- **Every mapping row**, table-driven:
+  - `postId` absent, `null`, int, bool, `""`, `"  "`, 257 chars (each its error code); 256 chars
+    OK; whitespace kept verbatim; `source_record_id` still set when only `text` is invalid.
+  - `text` absent/`null` → `None`, `""` → `""`; mixed Bangla text (combining marks, ZWJ U+200D,
+    ZWNJ U+200C, emoji, Latin) byte-identical (`.encode()` equal); a list → `invalid_type` error.
+  - `url`: http and https OK; `ftp:`, `javascript:`, relative, `https://` without host, leading
+    space, embedded newline, NBSP inside the host, U+0085, U+2028, a path containing ZWNJ
+    (known behaviour), int → `invalid_url`.
+  - Timestamps: `Z`; `+06:00` converted to UTC; naive; date-only; garbage; non-string; exactly
+    `2004-01-01T00:00:00Z` (in range) and `2100-01-01T00:00:00Z` (out of range); 2003; a naive
+    value out of range (`invalid_timestamp` only, no `naive_timestamp`); non-ISO forms that
+    `fromisoformat` would accept (`2023-11-15X10:00:00Z`, `20231115T100000Z`, `2023-W46-3`,
+    `2023-11-15T10`, `…T10:00:00 Z`), `T24:00:00Z`, `T10:60:00Z`, Bengali digits
+    (`২০২৩-১১-১৫`), `2023-02-30` and offset `+24:00` → `invalid_timestamp`;
+    `0001-01-01T00:00:00+06:00` (overflow) → `invalid_timestamp`; a 6-digit fraction kept
+    exactly; a 9-digit fraction truncated to 6 digits; int and fractional float `timestamp`; bool; string `"1700000000"`; a millisecond
+    value (out of range); `10**30` (overflow); exactly 1 s apart (no issue) and 2 s apart
+    (`timestamp_mismatch`); only `timestamp`; neither (`missing_timestamp`); naive `time` plus
+    valid `timestamp` (`naive_timestamp`, uses `timestamp`); valid `time` outside R plus valid
+    `timestamp` (`invalid_timestamp` on `time`, uses `timestamp`).
+  - Author: `user` absent, `null`, a list; `user.id` absent, `null`, int, blank, 257 chars;
+    `facebookId` without `user.id` → `author_ref is None` and `facebook_id` in metadata.
+  - Metadata: only present keys; `null` omitted; `reactionLikeCount` and a README-absent
+    `reactionSadCount` included; `reactionsFoo`, `"reactionLikeCount\n"` and unknown top-level
+    fields not copied; values verbatim (a string count stays a string); no `engagement` key when
+    none present.
+  - Media: two Photos → positions 0 and 1; a `Video` at index 1 between two Photos → positions
+    0 and 2; `media` not a list; an item not an object; `__typename` missing; `id` int; a repeated
+    `id` → `duplicate_media_id`, second skipped with no further issues for it; invalid `uri` →
+    `thumbnail`; `uri` absent with a valid `thumbnail` (no issue); valid `uri` with an invalid
+    `thumbnail` (no issue: not inspected); invalid `uri` with `thumbnail` absent; width
+    bool/0/-1/str/`2**31`/`10**12` → `None` + `invalid_type`; `ocrText` → `platform_alt_text`,
+    `url` → `permalink`.
+  - **Every row evaluated:** a record with every field invalid gives the exact expected tuple of
+    issues, errors and warnings, in order.
+- **Fingerprint:**
+  - unchanged when only engagement, photo `uri`/`thumbnail`, post `url`, `pageName`, `ocrText` or
+    `user` change;
+  - changed when text changes, `""` vs absent text, `published_at` changes, a media `id`
+    changes, a media item (even a `Video`) is added, or two items swap;
+  - equal when the same instant comes from `time` in one record and only `timestamp` in another;
+  - equal for `text: null` vs absent, and for non-list `media` vs absent; a duplicate-id item
+    still changes it when removed;
+  - **golden value:** one fixed synthetic record's `content_sha256` is pinned as a hex literal,
+    so any change to the definition fails a test.
+- **Rejected record:** `post is None`, `media == ()`, `content_sha256 is None`, the error issue
+  present, `source_record_id` set when `postId` was valid.
+- **Purity:** `copy.deepcopy(payload)` before; after `normalize`, `payload ==` the copy; mutating
+  the result's nested `source_metadata` doesn't change `payload`; two calls give equal results.
+- **No values in issues:** for a record with every field invalid, `json.dumps([i.to_json() for i in issues])`
+  contains none of the record's string values.
+
+Acceptance: `uv run pytest -q tests/unit/test_adapter_registry.py tests/unit/test_adapter_apify_facebook_posts.py`
+passes; ruff and mypy strict clean; the full suite passes (no DB change).
+
+#### Step 4b — M2-03b `posts` model + migration
+Branch `feat/M2-03b-posts`, from `main` after 03a is merged.
+
+Files:
+- `backend/app/models/post.py` (`Post`), `backend/app/models/__init__.py` (export)
+- `backend/app/models/source.py`: add `UniqueConstraint("id", "project_id", "source_platform", name="uq_data_sources_id_project_platform")`
+- `backend/app/models/imports.py` (`RawRecord`): **replace** `uq_raw_records_id_project` (and its
+  "Target for posts" comment) with `UniqueConstraint("id", "project_id", "source_record_id", name="uq_raw_records_id_project_source_id")`.
+  The old two-column constraint has no consumer once posts use the three-column FK, and every
+  raw-record insert would keep paying for its index; replacing it keeps the index count the same.
+  Adding or dropping a constraint doesn't fire the append-only row trigger, and no row is
+  modified. (The step 2 "as built" note that mentions it is history; leave it.)
+- the migration `backend/migrations/versions/<rev>_posts.py` (`down_revision = "3b14d2b19efc"`)
+- **Shared test helpers, as a mechanical move with no renames** (keeps the diff small):
+  - `backend/tests/integration/helpers.py` gets `_expect_violation`, `_expect_db_error`, `_add`,
+    `_hex32`, the SQLSTATE constants, `MIXED_TEXT`, `SHA_A`/`SHA_B` and the
+    `_source`/`_batch`/`_record` factories, **keeping their current names**;
+    `test_import_models.py` imports them instead of defining them.
+  - `backend/tests/integration/conftest.py` gets the `project`, `source` and `batch` fixtures
+    (importing fixtures between test modules trips ruff F811). No other integration module
+    defines fixtures with these names.
+  - Do the move as the first commit on the branch, so its review is separate from the new code.
+    Steps 5 and 11 reuse these helpers.
+- `backend/tests/integration/test_post_model.py`
+- `docs/architecture/decisions/0006-…md`, with an "Amended" line:
+  - §2: posts are append-only too (same trigger function), and the "later hardening" revoke list
+    names `posts`;
+  - §4: posts reference their raw record through `(raw_record_id, project_id, source_record_id)`,
+    so the database pins a post's identity to the evidence it came from; posts carry
+    `uq_posts_id_project` for project-scoped children (`post_media`, step 11);
+  - §5: a data source's platform is now DB-enforced once it has posts (the composite FK); the
+    adapter is still service-enforced;
+  - "Open: erasure": also covers `posts.source_metadata` (`author_name`, `facebook_id`,
+    `page_name`).
+- `docs/plans/ROADMAP.md`: tick M2-03b.
+
+`posts`
+
+| column | type | constraints / notes |
+|---|---|---|
+| id | uuid PK (`uuid_pk()`) | `pk_posts` |
+| project_id | uuid NOT NULL | `fk_posts_project_id_projects` → projects RESTRICT |
+| data_source_id | uuid NOT NULL | the source that first imported the post; see composite FK |
+| raw_record_id | uuid NOT NULL | the accepted record that created it; `uq_posts_raw_record_id` |
+| source_platform | varchar(32) COLLATE "C" NOT NULL | `ck_posts_platform_format`: `^[a-z0-9_]+$` |
+| source_record_id | varchar(256) COLLATE "C" NOT NULL | `ck_posts_source_record_id_not_blank` |
+| source_url | text NULL | reference only, never fetched |
+| published_at | timestamptz NULL | UTC |
+| text_original | text NULL | exact; NULL = no `text`, `''` = empty |
+| language_tag | varchar(35) NOT NULL | `ck_posts_language_tag_not_blank`; copied from the batch |
+| author_ref | varchar(256) COLLATE "C" NULL | `ck_posts_author_ref_not_blank`: `author_ref IS NULL OR author_ref ~ '[^[:space:]]'` (D8) |
+| source_metadata | jsonb NOT NULL default `'{}'::jsonb` | `ck_posts_source_metadata_object`: `jsonb_typeof(source_metadata) = 'object'` |
+| created_at | timestamptz NOT NULL default `now()` | no `updated_at` (posts are append-only) |
+
+Table constraints and indexes:
+- `uq_posts_source_identity` UNIQUE (project_id, source_platform, source_record_id) — the D4 key.
+- `uq_posts_id_project` UNIQUE (id, project_id) — target of composite FKs from project-scoped
+  children (`post_media`, step 11), as `uq_data_sources_id_project` is for `import_batches`.
+- `fk_posts_raw_record_identity` (raw_record_id, project_id, source_record_id) →
+  `raw_records(id, project_id, source_record_id)` (target `uq_raw_records_id_project_source_id`,
+  new in this migration), ON UPDATE NO ACTION (default), ON DELETE RESTRICT. The raw record must
+  be in the post's project **and** carry the same `source_record_id`. Rejected records with a
+  NULL `source_record_id` can never be referenced. (MATCH SIMPLE is enough: every referencing
+  column is NOT NULL.)
+- `fk_posts_data_source_project_platform` (data_source_id, project_id, source_platform) →
+  `data_sources(id, project_id, source_platform)` (target `uq_data_sources_id_project_platform`,
+  new in this migration), ON UPDATE NO ACTION (default), ON DELETE RESTRICT. Side effect:
+  changing a data source's platform once it has posts fails with 23503 (ADR 0006 §5, now partly
+  DB-enforced); updates that leave the key unchanged (name, description) still succeed.
+- No secondary indexes in M2: no M2 query reads posts by date. The first slice that adds a
+  backend post-list query adds an index for that query: M4-06 (its roadmap line includes the
+  backend post-list endpoint and its index).
+- Trigger `posts_append_only BEFORE UPDATE OR DELETE ON posts FOR EACH ROW EXECUTE FUNCTION
+  campnet_reject_modification()` — reuses the function from `3b14d2b19efc`; message
+  `"<TG_OP> on append-only table posts"`, SQLSTATE `55000`.
+- Not enforced in the DB (step 5's job, tested there): the raw record is `accepted`, and it
+  belongs to a batch of the post's data source.
+
+Model: `source_metadata: Mapped[dict[str, Any]]` as `JSONB` (NOT NULL, so no `none_as_null`),
+`default=dict`, `server_default=text("'{}'::jsonb")`; no relationships; patterns imported from
+`app.models.source`. Model-level CHECKs use the short names (`name="source_record_id_not_blank"`),
+as in `source.py`: the naming convention prepends `ck_posts_`. Unique and FK constraints take
+their full names explicitly. All final names are ≤ 40 characters.
+Declare the new unique constraints in the models (`DataSource`, `RawRecord`, `Post`) under
+exactly the names the migration uses, so the drift test stays clean.
+
+Blank checks: the adapter's `str.strip()` treats more characters as whitespace (NBSP, U+0085,
+U+001C–U+001F) than PostgreSQL's `[[:space:]]`, so the adapter never passes a value the DB's
+not-blank CHECKs would reject. Don't "align" the two.
+
+Migration (autogenerate, then hand-edit): CHECK literals; explicit names ≤ 63 chars;
+`sa.String(…, collation="C")`; before creating `posts`: create
+`uq_data_sources_id_project_platform` and `uq_raw_records_id_project_source_id`
+(`op.create_unique_constraint`), and drop `uq_raw_records_id_project`.
+Downgrade: drop the trigger and the `posts` table, recreate `uq_raw_records_id_project`
+(id, project_id), then drop the two new unique constraints. **Do not** drop
+`campnet_reject_modification()`; `3b14d2b19efc` owns it.
+
+Tests (integration, `db_session` + `begin_nested`; every negative test asserts SQLSTATE **and**
+constraint name). PostgreSQL checks CHECKs first, then unique indexes (the first index it
+inserts into wins), then FKs (AFTER triggers, in trigger-name order). **Each unique or FK case
+violates exactly one constraint**, because two violations of the same kind report an
+unpredictable one. A CHECK case may also break an FK (e.g. `source_platform="Facebook"`); that's
+fine, since the CHECK always reports first. Concretely:
+- the "same key twice" test uses two different raw records that carry the same
+  `source_record_id` (different `record_index`, so `uq_raw_records_batch_index` holds);
+- the blank-`source_record_id` CHECK test points at a raw record carrying the same blank value
+  (`raw_records` has no not-blank CHECK);
+- the "allowed" cases (same `source_record_id` on another platform, or in another project) each
+  need their own raw record carrying that `source_record_id`, because of the identity FK and
+  `uq_posts_raw_record_id`;
+- the "two posts on one raw record" test keeps the raw record's `source_record_id` (so the
+  identity FK holds) and puts the second post on a second data source with platform
+  `synthetic_other` (so the D4 key differs);
+- each FK test breaks exactly one of the three FKs;
+- the "platform differs" test uses a valid-format platform such as `synthetic_other`.
+- **Defaults:** `source_metadata == {}`; `id.version == 7`; the table has no `updated_at` column.
+- **Round trip:** `MIXED_TEXT` in `text_original` and in a `source_metadata` value is
+  byte-identical; `''` and `NULL` text stay distinct; `published_at` comes back UTC-aware.
+- **CHECKs (23514):** blank `source_record_id`, blank `language_tag`, blank `author_ref`,
+  `source_platform="Facebook"`, `source_metadata=[]`, and `source_metadata=None` (stored as JSON
+  `null` → `ck_posts_source_metadata_object`).
+- **Unique (23505):** same key twice → `uq_posts_source_identity`; two posts on one raw record →
+  `uq_posts_raw_record_id`. Allowed: the same `source_record_id` on another platform (a second
+  data source with platform `synthetic_other`) and in another project.
+- **FKs (23503):** a raw record from another project, a missing raw record, a raw record whose
+  `source_record_id` differs from the post's, and a rejected raw record (NULL
+  `source_record_id`) → `fk_posts_raw_record_identity`; a data source from another project, and a `source_platform`
+  that differs from the data source's → `fk_posts_data_source_project_platform`; updating
+  `data_sources.source_platform` once a post exists → `fk_posts_data_source_project_platform`.
+  Positive: renaming that data source (or changing its `description`) still succeeds.
+- **Append-only (55000):** `UPDATE` and `DELETE` fail with the exact messages; `TRUNCATE posts`
+  still works.
+- **Delete protection:** deleting a data source that has posts but no import batches fails with
+  23001 and `fk_posts_data_source_project_platform`. (Set-up: the post's raw record comes from a
+  batch of a second data source on the same platform, which the DB allows, so only the posts FK
+  blocks the delete.) The identity
+  FK's ON DELETE RESTRICT can't be tested, because the `raw_records` trigger raises 55000 first;
+  don't write a test for it.
+- **Collation:** `collation_name = 'C'` for exactly `posts.source_platform`,
+  `posts.source_record_id`, `posts.author_ref`.
+- **Drift:** `test_migrations.py` unchanged and green.
+- **Partial downgrade** (add to `test_migrations.py`, on its own fresh database): after
+  `upgrade head` then `downgrade 3b14d2b19efc` (a fixed revision, so later migrations don't break
+  the test), `posts`, `uq_data_sources_id_project_platform` and
+  `uq_raw_records_id_project_source_id` are gone; `uq_raw_records_id_project` is back;
+  `campnet_reject_modification()` and the trigger
+  `raw_records_append_only` still exist; and, with a project, data source, batch and raw record
+  inserted first (a row trigger doesn't fire on an UPDATE that matches no rows), an `UPDATE` on
+  `raw_records` still fails with 55000.
+
+Acceptance: `alembic upgrade head && alembic downgrade base && alembic upgrade head` on the dev
+DB; the full suite passes, including integration.
+
+#### Notes for later steps
+- **Step 5 (import service):**
+  - A `ParsedRecord` with an `issue` is `rejected` without calling the adapter; its issues are
+    `[issue.to_json()]`. Otherwise call `normalize`; any `ERROR` → `rejected`. Store
+    `[i.to_json() for i in record.issues]` for every outcome (warnings too).
+  - `raw_records.source_record_id` ← `NormalizedRecord.source_record_id` (also for rejected);
+    `content_sha256` ← `NormalizedRecord.content_sha256` (`None` for rejected, as the CHECK
+    requires).
+  - A post: `project_id`, `data_source_id`, `language_tag` from the batch; `source_platform` from
+    the adapter; `raw_record_id` = the accepted raw record; the rest from `NormalizedPost`. Check
+    once per batch that the adapter's platform equals the data source's; the FK would otherwise
+    fail the chunk.
+  - Never UPDATE or DELETE posts (trigger). The `TRUNCATE … posts …` teardown still works.
+  - Always normalize from the parsed file, never from stored `jsonb` (numbers can print
+    differently, step 3 note).
+  - `content_changed` compares fingerprints of one definition. Only v1 exists in M2; a v2 must
+    keep v1's fingerprint or come with an ADR on cross-version comparison.
+  - `NormalizedRecord.media` is ignored until step 11.
+- **Steps 6, 8, 9:** the data-source service validates `adapter` with `get_adapter` and copies its
+  `source_platform`; the import job maps `UnknownAdapterError` to
+  `ImportFileError(ADAPTER_UNAVAILABLE)`; the latest version is `get_adapter(id).version`.
+- **Step 11 (media):**
+  - Register `NormalizedRecord.media` for accepted records only (it is `()` for rejected ones).
+  - `post_media.position` = `MediaRef.position`; gaps are expected.
+  - Repeated media IDs inside one record are already removed (`duplicate_media_id`), so one
+    record can't hit `uq_post_media_asset`.
+  - `media_assets.source_metadata` ← `MediaRef.source_metadata`; declared dimensions are ints in
+    `1 … 2**31 - 1` or `None` (fit the `integer` column and its `> 0` CHECK); `source_url` may be an expired signed URL — reference
+    only; `source_platform` from the adapter.
+- **M5 export / erasure:** `source_metadata.author_name`, `facebook_id` and `page_name` are
+  identifying data outside the raw payload; the export and the erasure procedure (ADR 0006) must
+  cover them.
 
 ### Step 5 — M2-04 Import service (no job, no HTTP)
 Files:
@@ -605,6 +942,11 @@ Tests (integration; these need real commits because the service owns its transac
 - **Raw unchanged (§10.2 #1):** after the import, every `raw_records.payload` equals the parsed
   input, and an attempted UPDATE fails.
 - **Rejected records:** a rejected record has a raw_records row with its issues, and no post.
+- **Provenance consistency (not enforced by the DB; step 4b):** for every post, the raw record it
+  points to is `accepted` and belongs to a batch of the post's `data_source_id`. (Matching
+  `source_record_id` is enforced by `fk_posts_raw_record_identity`.)
+- **Platform mismatch:** a data source whose `source_platform` differs from the adapter's fails
+  the batch cleanly before any chunk is written, not with a chunk-level FK error.
 
 Acceptance: the suite passes. In the repository/service code, only `finalize_batch` and (in later
 steps) `processing_jobs` and `media_assets` transitions issue UPDATE statements.
@@ -640,7 +982,7 @@ Fixture rules (AGENTS.md rule 1):
 **`facebook_posts_edge_cases.jsonl`** has one record per case:
 - missing `postId`;
 - numeric `postId`;
-- naive `time`;
+- naive `time`, once with a valid `timestamp` and once without;
 - `time`/`timestamp` mismatch;
 - `"\u0000"`;
 - `"\ud800"`;
@@ -1000,7 +1342,7 @@ Files:
 | column | type | notes |
 |---|---|---|
 | id | uuid PK | |
-| project_id | uuid NOT NULL FK projects RESTRICT | |
+| project_id | uuid NOT NULL FK projects RESTRICT | unique `uq_media_assets_id_project` (id, project_id): target of the `post_media` composite FK |
 | source_platform | varchar(32) COLLATE "C" NOT NULL | |
 | source_media_id | varchar(256) COLLATE "C" NULL | partial unique `uq_media_assets_source_identity` (project_id, source_platform, source_media_id) WHERE source_media_id IS NOT NULL |
 | source_url | text NULL | reference only; never fetched in M2 |
@@ -1022,8 +1364,13 @@ Add the CHECK `ck_media_assets_stored_fields`:
 `(file_status = 'stored') = (storage_key IS NOT NULL AND mime_type IS NOT NULL AND byte_size IS NOT NULL AND sha256 IS NOT NULL AND width IS NOT NULL AND height IS NOT NULL AND stored_at IS NOT NULL)`.
 
 `post_media`:
-- columns: `id` uuid PK; `post_id` FK posts RESTRICT; `media_asset_id` FK media_assets RESTRICT
-  (indexed); `position` integer NOT NULL `>= 0`; `created_at`.
+- columns: `id` uuid PK; `project_id` uuid NOT NULL (FK projects RESTRICT); `post_id`;
+  `media_asset_id` (indexed); `position` integer NOT NULL `>= 0`; `created_at`.
+- composite FKs keep both ends in the link's project (ADR 0006 §4):
+  `fk_post_media_post_project` (post_id, project_id) → `posts(id, project_id)` (target
+  `uq_posts_id_project`, from 03b) and `fk_post_media_media_asset_project`
+  (media_asset_id, project_id) → `media_assets(id, project_id)` (target
+  `uq_media_assets_id_project`, added to `media_assets` in this step); both ON DELETE RESTRICT;
 - unique `uq_post_media_position` on (post_id, position);
 - unique `uq_post_media_asset` on (post_id, media_asset_id).
 
@@ -1044,7 +1391,10 @@ Tests (integration):
 - **Re-import:** re-importing creates no new assets or links.
 - **Status consistency:** a `pending` asset has all file fields NULL, and the CHECK rejects a
   partial `stored`.
-- **Isolation:** assets don't collide across projects.
+- **Isolation:** assets don't collide across projects. A `post_media` row with a post in project
+  A, an asset in project B and `project_id = A` fails with 23503 and
+  `fk_post_media_media_asset_project` only; the mirrored case (post in B, asset in A,
+  `project_id = A`) fails with `fk_post_media_post_project` only.
 
 Acceptance: the suite passes; the step 9 tests still pass, with the media counts now visible in
 the DB.
@@ -1176,7 +1526,7 @@ Acceptance:
 | Job stuck `running` after horse kill / OOM | step 8 recovery tests; CP-1 step 7 | heartbeat + sweep at worker start, import creation, lazy on status; `max_attempts` bound |
 | RQ duplicate delivery / re-enqueue races | step 8 "enqueue twice" test | guarded `queued→running` UPDATE |
 | Records PostgreSQL can't store (`\u0000`, lone surrogates, NaN) crash a chunk | step 3 unit + step 2 jsonb test | parser rejects them as issues before insert |
-| `content_changed` too noisy (engagement churn) or too quiet | CP-1 steps 4–5 | fingerprint excludes engagement; documented in ADR 0006 |
+| `content_changed` too noisy (engagement churn) or too quiet | CP-1 steps 4–5 | fingerprint excludes engagement and all URLs (signed CDN URLs change between scrapes); ADR 0006 §3 |
 | Partial imports visible while a job runs (chunk commits) | — | acceptable for M2 (no task creation yet); status shows `running` |
 | Orphan media objects after failed validation | step 12 tests | validate before `put`; no delete in M2, noted for the retention slice |
 | Slices exceed ~400 lines (steps 5, 8, 9, 12) | `git diff --stat` before review | split (e.g. 8 → model+service / job+worker; 9 → POST / GET endpoints) and update roadmap |
@@ -1239,7 +1589,8 @@ Acceptance:
   - `updated_at` is bumped only by ORM updates. Core `update()` statements must set it
     explicitly.
 - **Immutability:**
-  - Never `UPDATE` `raw_records` (the trigger enforces it) or `posts` in M2.
+  - Never `UPDATE` or `DELETE` `raw_records` or `posts`; both have append-only triggers (posts
+    from M2-03b).
   - `import_batches` is updated exactly once, at finalize.
   - `media_assets` gets one `pending→stored` transition.
   - Job rows change only through the guarded transitions.
@@ -1265,7 +1616,10 @@ Acceptance:
   - the ADR 0004 guard semantics;
   - the `enqueue()` signature;
   - the integration-harness safety guards (`is_test_database_url`, the Redis DB-0 refusal);
-  - the existing models/migration;
+  - the existing migrations (never edit an applied revision);
+  - the existing models, except for changes a step names explicitly (03b adds
+    `uq_data_sources_id_project_platform` to `DataSource`, and replaces
+    `uq_raw_records_id_project` with `uq_raw_records_id_project_source_id` on `RawRecord`);
   - CORS/middleware order in `create_app`.
 - **When to stop and ask instead of guessing:**
   - a real Apify export contradicts the mapping table;

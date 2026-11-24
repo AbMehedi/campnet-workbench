@@ -26,7 +26,8 @@ reads the uploaded file from storage.
 - [x] M2-00 ADRs: [text collation](../architecture/decisions/0005-text-collation.md); [ingestion provenance, duplicates, dev-only import API, author refs](../architecture/decisions/0006-ingestion-provenance-and-duplicates.md)
 - [x] M2-01 `data_sources`, `import_batches`, `raw_records` models + migration (raw_records append-only trigger)
 - [x] M2-02 Streaming JSON/JSONL parser + record issue codes (pure, synthetic fixtures)
-- [ ] M2-03 `posts` model + migration; adapter registry; `apify.facebook_posts` v1 normalizer
+- [ ] M2-03a Adapter registry + `apify.facebook_posts` v1 normalizer (pure, unit tests)
+- [ ] M2-03b `posts` model + migration (append-only trigger, composite FKs)
 - [ ] M2-04 Import service: chunked, idempotent, `skip_existing`, `content_changed`
 - [ ] M2-04a Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
 - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
@@ -53,7 +54,7 @@ reads the uploaded file from storage.
 - [ ] M4-03 Codebook versions + technique labels (config-driven)
 - [ ] M4-04 Annotation tasks, assignments, server-enforced state machine
 - [ ] M4-05 Annotations + evidence (text span, image region) with validation
-- [ ] M4-06 Frontend: login, task queue, post/media viewer
+- [ ] M4-06 Frontend: login, task queue, post/media viewer (+ backend post-list endpoint and its posts-by-date index, deferred from M2-03b)
 - [ ] M4-07 Frontend: text-span and image-region selection, submit annotation
 - [ ] CP-3 Annotator/reviewer checkpoint (first browser test by non-developers): log in, task queue, text-span + image-region evidence, submit; a second user cannot see another project
 
