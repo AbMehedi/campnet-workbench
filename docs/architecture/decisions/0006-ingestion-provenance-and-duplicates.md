@@ -2,6 +2,7 @@
 
 Date: 2026-11-24
 Status: Accepted
+Amended: 2026-11-24, M2-03a (§3 fingerprint without URLs; §9 no author fallback)
 Roadmap: M2 · Plan: `docs/plans/M2-implementation.md` (decisions D1–D8)
 
 ## Context
@@ -34,8 +35,12 @@ exists. Authentication only arrives in M4.
    - **Duplicates:** a later record with the same key is a `duplicate`. It gets its own raw
      record, and no post is created or changed (`skip_existing`, the only policy in M2).
    - **`content_changed`:** it compares an adapter-defined fingerprint of the *normalized
-     content* (text, publication time, URL, media references), excluding engagement counts. So
-     a re-scrape with new like counts is not "changed".
+     content*: text, publication time and media references (position, type, source media ID).
+     It excludes engagement counts, so a re-scrape with new like counts is not "changed". It
+     also excludes **all URLs** (amended in M2-03a): the scraper's photo URLs are signed CDN
+     links whose `oh=`/`oe=` (expiry) parameters change between scrapes, so including them
+     would mark nearly every re-scraped photo post as changed. Changing an adapter's fingerprint
+     definition needs a new adapter version.
    - **Retries:** re-running the same batch is idempotent via `(import_batch_id,
      record_index)`.
    - **Records without a source ID** are rejected (no fingerprint-based deduplication in M2).
@@ -66,6 +71,10 @@ exists. Authentication only arrives in M4.
 9. **Author references (D8).** `posts.author_ref` stores the platform author ID as received.
    Pseudonymization is decided for exports (M5), where data leaves the system. The raw payload
    contains the ID anyway.
+   - For `apify.facebook_posts` it is `user.id` only, with **no fallback** to `facebookId`
+     (amended in M2-03a). The actor's README doesn't define `facebookId`; it may be the scraped
+     page rather than the author, and a fallback could attribute a post to the wrong account.
+     A missing author gives `author_ref = NULL` and a `missing_author` warning.
 10. **`media[].ocrText`** from the Facebook posts scraper is the platform's generated image
     description, not OCR. It is kept as `source_metadata.platform_alt_text` and never treated as
     OCR output (M3).

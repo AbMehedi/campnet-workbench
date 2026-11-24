@@ -35,6 +35,7 @@ class IssueCode(StrEnum):
     INVALID_URL = "invalid_url"
     MISSING_AUTHOR = "missing_author"
     UNSUPPORTED_MEDIA_TYPE = "unsupported_media_type"
+    DUPLICATE_MEDIA_ID = "duplicate_media_id"
 
 
 @dataclass(frozen=True)
