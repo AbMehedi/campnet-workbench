@@ -196,8 +196,9 @@ Every step:
   - [ ] M2-01 `data_sources`, `import_batches`, `raw_records` models + migration (raw_records append-only trigger)
   - [ ] M2-02 Streaming JSON/JSONL parser + record issue codes (pure, synthetic fixtures)
   - [ ] M2-03 `posts` model + migration; adapter registry; `apify.facebook_posts` v1 normalizer
-  - [ ] M2-04 Import service: chunked, idempotent, `skip_existing`, `content_changed`
-  - [ ] M2-04a Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
+  - [x] M2-04a Import chunk (plan: M2-04a-import-chunk.md)
+  - [ ] M2-04b Import run: finalize_batch, run_import, concurrency
+  - [ ] M2-04c Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
   - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
   - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
   - [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
@@ -880,6 +881,13 @@ DB; the full suite passes, including integration.
   cover them.
 
 ### Step 5 — M2-04 Import service (no job, no HTTP)
+
+> **Split (2026-11-24):** M2-04a = `import_chunk` and `verify_batch_adapter` (plan
+> `M2-04a-import-chunk.md`, built); M2-04b = `finalize_batch`, `run_import`, concurrency. As built,
+> `posts.find_by_source_ids` returns `dict[str, str]` (source ID → content hash of the post's raw
+> record), not the `(post_id, sha)` tuple below, and `content_changed` compares with the original
+> post (ADR 0006 §3).
+
 Files:
 - `backend/app/services/__init__.py`
 - `backend/app/services/imports.py`
@@ -951,7 +959,7 @@ Tests (integration; these need real commits because the service owns its transac
 Acceptance: the suite passes. In the repository/service code, only `finalize_batch` and (in later
 steps) `processing_jobs` and `media_assets` transitions issue UPDATE statements.
 
-### Step 6 — M2-04a Synthetic fixtures, demo generator, dev CLI
+### Step 6 — M2-04c Synthetic fixtures, demo generator, dev CLI
 Files:
 - `backend/tests/fixtures/apify/facebook_posts_small.json`
 - `backend/tests/fixtures/apify/facebook_posts_small.jsonl`, the same records as the `.json` file

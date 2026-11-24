@@ -15,16 +15,13 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import DataSource, ImportBatch, ImportFormat, Project, RawRecord, RecordOutcome
+from tests.support.apify_records import MIXED_TEXT as MIXED_TEXT  # re-export: one definition
 
 UNIQUE = "23505"
 CHECK = "23514"
 FOREIGN_KEY = "23503"
 RESTRICT = "23001"
 APPEND_ONLY = "55000"  # raised by the raw_records_append_only trigger
-
-# Bangla with combining marks, ZWJ/ZWNJ, emoji and Latin — synthetic text.
-MIXED_TEXT = "ক্ষিপ্র‍তা ‌পরীক্ষা 🇧🇩👩🏽‍💻 test কাল্পনিক পোস্ট"
-assert "‍" in MIXED_TEXT and "‌" in MIXED_TEXT  # guard against editors stripping them
 
 SHA_A = hashlib.sha256(b"a").hexdigest()
 SHA_B = hashlib.sha256(b"b").hexdigest()
