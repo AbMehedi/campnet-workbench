@@ -199,7 +199,9 @@ Every step:
   - [x] M2-04a Import chunk (plan: M2-04a-import-chunk.md)
   - [x] M2-04b Finalize batch (plan: M2-04b-finalize-batch.md)
   - [x] M2-04c Import run: run_import, chunker, retry, concurrency (plan: M2-04c-run-import.md)
-  - [ ] M2-04d Synthetic fixtures + demo dataset generator + dev CLI (create project / data source)
+  - [x] M2-04d Synthetic fixtures + end-to-end import test (plan: M2-04d-fixtures.md)
+  - [ ] M2-04e Dev services and CLI (create project / data source)
+  - [ ] M2-04f Seeded demo dataset generator (JSONL only)
   - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
   - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
   - [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
@@ -966,7 +968,13 @@ Tests (integration; these need real commits because the service owns its transac
 Acceptance: the suite passes. In the repository/service code, only `finalize_batch` and (in later
 steps) `processing_jobs` and `media_assets` transitions issue UPDATE statements.
 
-### Step 6 — M2-04d Synthetic fixtures, demo generator, dev CLI
+### Step 6 — M2-04d/e/f Synthetic fixtures, dev CLI, demo generator
+
+> **Split (2026-11-25), maintainer's choice:** M2-04d = the three fixture files and an end-to-end
+> import test (`M2-04d-fixtures.md`); M2-04e = `services/{projects,data_sources}.py` and the
+> `create-project` / `create-data-source` commands; M2-04f = the seeded generator and
+> `make-demo-dataset`. **No images and no Pillow here:** import ignores media, so PNG generation
+> and the Pillow dependency move to M2-07b (rule 7).
 Files:
 - `backend/tests/fixtures/apify/facebook_posts_small.json`
 - `backend/tests/fixtures/apify/facebook_posts_small.jsonl`, the same records as the `.json` file

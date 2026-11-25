@@ -9,37 +9,36 @@ import json
 import threading
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from typing import Any
 
 import pytest
 from psycopg import errors as pg_errors
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from app.ingestion.adapters import get_adapter
 from app.ingestion.issues import FileErrorCode, ImportFileError, Issue, IssueCode, Severity
 from app.ingestion.parsers import ParsedRecord
-from app.models import DataSource, ImportBatch, Post, Project, RawRecord, RecordOutcome
+from app.models import ImportBatch, Post, RawRecord, RecordOutcome
 from app.services.imports import (
     ImportBatchStateError,
     import_chunk,
     run_import,
 )
-from tests.integration.helpers import APPEND_ONLY, _batch, _hex32, _source
+from tests.integration.helpers import (
+    APPEND_ONLY,
+    Factory,
+    _another_batch,
+    _batch_row,
+    _count,
+    _outcomes,
+    _project,
+)
 from tests.support.apify_records import DROP, _record
 
 BAD_TEXT = ["not a string"]  # the adapter rejects the record but keeps its source ID
-Factory = sessionmaker[Session]
 STATE_ERROR = "the import batch does not exist or is already finalized"
-
-
-@dataclass(frozen=True)
-class Ids:
-    project_id: uuid.UUID
-    source_id: uuid.UUID
-    batch_id: uuid.UUID
 
 
 def _id(n: int) -> str:
@@ -54,52 +53,6 @@ def _rec(index: int, post_id: str, **overrides: Any) -> ParsedRecord:
 
 def _parser_rejected(index: int) -> ParsedRecord:
     return ParsedRecord(index, index + 1, None, Issue(IssueCode.INVALID_JSON, Severity.ERROR))
-
-
-def _project(sm: Factory, **source_fields: Any) -> Ids:
-    with sm.begin() as session:
-        project = Project(slug=f"proj-{_hex32()[:8]}", name="Synthetic", default_language="bn")
-        session.add(project)
-        session.flush()
-        source = _source(project, **source_fields)
-        session.add(source)
-        session.flush()
-        batch = _batch(source)
-        session.add(batch)
-        session.flush()
-        return Ids(project.id, source.id, batch.id)
-
-
-def _another_batch(sm: Factory, ids: Ids, **fields: Any) -> uuid.UUID:
-    with sm.begin() as session:
-        source = session.get(DataSource, ids.source_id)
-        assert source is not None
-        batch = _batch(source, **fields)
-        session.add(batch)
-        session.flush()
-        return batch.id
-
-
-def _outcomes(sm: Factory, batch_id: uuid.UUID) -> list[tuple[int, str, bool | None]]:
-    with sm() as session:
-        rows = session.scalars(
-            select(RawRecord)
-            .where(RawRecord.import_batch_id == batch_id)
-            .order_by(RawRecord.record_index)
-        )
-        return [(r.record_index, r.outcome, r.content_changed) for r in rows]
-
-
-def _count(sm: Factory, model: type[Post] | type[RawRecord]) -> int:
-    with sm() as session:
-        return session.scalar(select(func.count()).select_from(model)) or 0
-
-
-def _batch_row(sm: Factory, batch_id: uuid.UUID) -> ImportBatch:
-    with sm() as session:
-        batch = session.get(ImportBatch, batch_id)
-        assert batch is not None
-        return batch
 
 
 MIXED = [
