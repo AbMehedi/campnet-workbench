@@ -238,3 +238,10 @@ def test_cross_origin_500_carries_cors_and_request_id() -> None:
     assert resp.headers["access-control-allow-origin"] == "http://localhost:5173"
     assert "x-request-id" in resp.headers["access-control-expose-headers"].lower()
     assert resp.headers["x-request-id"]
+
+
+def test_conflict_has_a_code_and_message_for_409() -> None:
+    from app.core.errors import MESSAGES, code_for_status
+
+    assert code_for_status(409) is ErrorCode.CONFLICT
+    assert MESSAGES[ErrorCode.CONFLICT]
