@@ -1,0 +1,214 @@
+[
+  {
+    "facebookUrl": "https://www.example.com/synthetic-page-a",
+    "postId": "9000000000000101",
+    "pageName": "Synthetic Page A",
+    "url": "https://www.example.com/synthetic-page-a/posts/9000000000000101",
+    "time": "2024-05-02T10:00:00.000Z",
+    "timestamp": 1714644000,
+    "user": {
+      "id": "9000000000000099",
+      "name": "Synthetic Page A",
+      "profileUrl": "https://www.example.com/p"
+    },
+    "text": "ক্ষিপ্র‍তা ‌পরীক্ষা 🇧🇩👩🏽‍💻 test কাল্পনিক পোস্ট",
+    "likes": 12,
+    "comments": 3,
+    "shares": 1,
+    "topReactionsCount": 15,
+    "reactionLikeCount": 10,
+    "reactionLoveCount": 5,
+    "topLevelUrl": "https://www.example.com/9000000000000099/posts/9000000000000101",
+    "facebookId": "9000000000000099",
+    "link": "https://www.example.com/article",
+    "inputUrl": "https://www.example.com/synthetic-page-a",
+    "feedbackId": "c3ludGhldGlj",
+    "collaborators": [],
+    "media": [
+      {
+        "__typename": "Photo",
+        "id": "9100010000000000",
+        "photo_image": {
+          "uri": "https://www.example.com/cdn/p1_0.jpg?oh=00aa10&oe=610",
+          "width": 720,
+          "height": 480
+        },
+        "thumbnail": "https://www.example.com/cdn/thumb0.jpg",
+        "url": "https://www.example.com/photo/?fbid=9000000000000100",
+        "ocrText": "Synthetic generated description"
+      },
+      {
+        "__typename": "Photo",
+        "id": "9100010000000001",
+        "photo_image": {
+          "uri": "https://www.example.com/cdn/p1_1.jpg?oh=00aa11&oe=611",
+          "width": 720,
+          "height": 480
+        },
+        "thumbnail": "https://www.example.com/cdn/thumb1.jpg",
+        "url": "https://www.example.com/photo/?fbid=9000000000000101",
+        "ocrText": "Synthetic generated description"
+      }
+    ]
+  },
+  {
+    "facebookUrl": "https://www.example.com/synthetic-page-a",
+    "postId": "9000000000000102",
+    "pageName": "Synthetic Page A",
+    "url": "https://www.example.com/synthetic-page-a/posts/9000000000000102",
+    "time": "2024-05-03T10:00:00.000Z",
+    "timestamp": 1714730400,
+    "user": {
+      "id": "9000000000000099",
+      "name": "Synthetic Page A",
+      "profileUrl": "https://www.example.com/p"
+    },
+    "text": "কাল্পনিক পোস্ট: শুধু লেখা, কোনো ছবি নেই।",
+    "likes": 12,
+    "comments": 3,
+    "shares": 1,
+    "topReactionsCount": 15,
+    "reactionLikeCount": 10,
+    "reactionLoveCount": 5,
+    "topLevelUrl": "https://www.example.com/9000000000000099/posts/9000000000000102",
+    "facebookId": "9000000000000099",
+    "link": "https://www.example.com/article",
+    "inputUrl": "https://www.example.com/synthetic-page-a",
+    "feedbackId": "c3ludGhldGlj",
+    "collaborators": [],
+    "media": []
+  },
+  {
+    "facebookUrl": "https://www.example.com/synthetic-page-a",
+    "postId": "9000000000000103",
+    "pageName": "Synthetic Page A",
+    "url": "https://www.example.com/synthetic-page-a/posts/9000000000000103",
+    "time": "2024-05-04T10:00:00.000Z",
+    "timestamp": 1714816800,
+    "user": {
+      "id": "9000000000000099",
+      "name": "Synthetic Page A",
+      "profileUrl": "https://www.example.com/p"
+    },
+    "likes": 12,
+    "comments": 3,
+    "shares": 1,
+    "topReactionsCount": 15,
+    "reactionLikeCount": 10,
+    "reactionLoveCount": 5,
+    "topLevelUrl": "https://www.example.com/9000000000000099/posts/9000000000000103",
+    "facebookId": "9000000000000099",
+    "link": "https://www.example.com/article",
+    "inputUrl": "https://www.example.com/synthetic-page-a",
+    "feedbackId": "c3ludGhldGlj",
+    "collaborators": [],
+    "media": [
+      {
+        "__typename": "Photo",
+        "id": "9100030000000000",
+        "photo_image": {
+          "uri": "https://www.example.com/cdn/p3_0.jpg?oh=00aa30&oe=630",
+          "width": 720,
+          "height": 480
+        },
+        "thumbnail": "https://www.example.com/cdn/thumb0.jpg",
+        "url": "https://www.example.com/photo/?fbid=9000000000000100",
+        "ocrText": "Synthetic generated description"
+      }
+    ]
+  },
+  {
+    "facebookUrl": "https://www.example.com/synthetic-page-b",
+    "postId": "9000000000000104",
+    "pageName": "Synthetic Page B",
+    "url": "https://www.example.com/synthetic-page-a/posts/9000000000000104",
+    "time": "2024-05-05T10:00:00.000Z",
+    "timestamp": 1714903200,
+    "user": {
+      "id": "9000000000000098",
+      "name": "Synthetic Page B",
+      "profileUrl": "https://www.example.com/q"
+    },
+    "text": "কাল্পনিক পোস্ট — যুক্তাক্ষর: ক্ষ, জ্ঞ, শ্র, ঙ্গ, ত্র।",
+    "likes": 12,
+    "comments": 3,
+    "shares": 1,
+    "topReactionsCount": 15,
+    "reactionLikeCount": 10,
+    "reactionLoveCount": 5,
+    "topLevelUrl": "https://www.example.com/9000000000000099/posts/9000000000000104",
+    "facebookId": "9000000000000098",
+    "link": "https://www.example.com/article",
+    "inputUrl": "https://www.example.com/synthetic-page-b",
+    "feedbackId": "c3ludGhldGlj",
+    "collaborators": [],
+    "media": []
+  },
+  {
+    "facebookUrl": "https://www.example.com/synthetic-page-a",
+    "postId": "9000000000000105",
+    "pageName": "Synthetic Page A",
+    "url": "https://www.example.com/synthetic-page-a/posts/9000000000000105",
+    "time": "2024-05-06T10:00:00.000Z",
+    "timestamp": 1714989600,
+    "user": {
+      "id": "9000000000000099",
+      "name": "Synthetic Page A",
+      "profileUrl": "https://www.example.com/p"
+    },
+    "text": "কাল্পনিক পোস্ট with a video and a photo",
+    "likes": 12,
+    "comments": 3,
+    "shares": 1,
+    "topReactionsCount": 15,
+    "reactionLikeCount": 10,
+    "reactionLoveCount": 5,
+    "topLevelUrl": "https://www.example.com/9000000000000099/posts/9000000000000105",
+    "facebookId": "9000000000000099",
+    "link": "https://www.example.com/article",
+    "inputUrl": "https://www.example.com/synthetic-page-a",
+    "feedbackId": "c3ludGhldGlj",
+    "collaborators": [],
+    "media": [
+      {
+        "__typename": "Video",
+        "id": "9100050000000099",
+        "url": "https://www.example.com/video/9100050000000099"
+      },
+      {
+        "__typename": "Photo",
+        "id": "9100050000000000",
+        "photo_image": {
+          "uri": "https://www.example.com/cdn/p5_0.jpg?oh=00aa50&oe=650",
+          "width": 720,
+          "height": 480
+        },
+        "thumbnail": "https://www.example.com/cdn/thumb0.jpg",
+        "url": "https://www.example.com/photo/?fbid=9000000000000100",
+        "ocrText": "Synthetic generated description"
+      }
+    ]
+  },
+  {
+    "facebookUrl": "https://www.example.com/synthetic-page-b",
+    "postId": "9000000000000106",
+    "pageName": "Synthetic Page B",
+    "url": "https://www.example.com/synthetic-page-a/posts/9000000000000106",
+    "time": "2024-05-07T10:00:00.000Z",
+    "timestamp": 1715076000,
+    "text": "কাল্পনিক পোস্ট — লেখক নেই",
+    "likes": 12,
+    "comments": 3,
+    "shares": 1,
+    "topReactionsCount": 15,
+    "reactionLikeCount": 10,
+    "reactionLoveCount": 5,
+    "topLevelUrl": "https://www.example.com/9000000000000099/posts/9000000000000106",
+    "facebookId": "9000000000000098",
+    "link": "https://www.example.com/article",
+    "inputUrl": "https://www.example.com/synthetic-page-b",
+    "feedbackId": "c3ludGhldGlj",
+    "collaborators": [],
+    "media": []
+  }
+]
