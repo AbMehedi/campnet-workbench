@@ -23,6 +23,7 @@ class ErrorCode(StrEnum):
     UNAUTHORIZED = "UNAUTHORIZED"
     FORBIDDEN = "FORBIDDEN"
     NOT_FOUND = "NOT_FOUND"
+    CONFLICT = "CONFLICT"
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
@@ -33,6 +34,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.UNAUTHORIZED: "Authentication is required.",
     ErrorCode.FORBIDDEN: "You do not have permission to perform this action.",
     ErrorCode.NOT_FOUND: "Resource not found.",
+    ErrorCode.CONFLICT: "The request conflicts with existing data.",
     ErrorCode.METHOD_NOT_ALLOWED: "Method not allowed.",
     ErrorCode.INTERNAL_ERROR: "An internal error occurred.",
 }
@@ -42,6 +44,7 @@ _STATUS_CODES: dict[int, ErrorCode] = {
     HTTPStatus.UNAUTHORIZED: ErrorCode.UNAUTHORIZED,
     HTTPStatus.FORBIDDEN: ErrorCode.FORBIDDEN,
     HTTPStatus.NOT_FOUND: ErrorCode.NOT_FOUND,
+    HTTPStatus.CONFLICT: ErrorCode.CONFLICT,
     HTTPStatus.METHOD_NOT_ALLOWED: ErrorCode.METHOD_NOT_ALLOWED,
     HTTPStatus.UNPROCESSABLE_CONTENT: ErrorCode.VALIDATION_ERROR,
 }

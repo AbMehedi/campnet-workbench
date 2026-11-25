@@ -200,7 +200,8 @@ Every step:
   - [x] M2-04b Finalize batch (plan: M2-04b-finalize-batch.md)
   - [x] M2-04c Import run: run_import, chunker, retry, concurrency (plan: M2-04c-run-import.md)
   - [x] M2-04d Synthetic fixtures + end-to-end import test (plan: M2-04d-fixtures.md)
-  - [ ] M2-04e Dev services and CLI (create project / data source)
+  - [x] M2-04e Dev services (create project / data source) (plan: M2-04e-dev-services.md)
+  - [ ] M2-04e2 Dev CLI
   - [ ] M2-04f Seeded demo dataset generator (JSONL only)
   - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
   - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
