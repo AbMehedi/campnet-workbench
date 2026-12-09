@@ -8,6 +8,7 @@ from app.models.imports import (
     RawRecord,
     RecordOutcome,
 )
+from app.models.job import JobStatus, JobType, ProcessingJob
 from app.models.post import Post
 from app.models.project import (
     Project,
@@ -24,7 +25,10 @@ __all__ = [
     "DuplicatePolicy",
     "ImportBatch",
     "ImportFormat",
+    "JobStatus",
+    "JobType",
     "Post",
+    "ProcessingJob",
     "Project",
     "ProjectMembership",
     "ProjectRole",

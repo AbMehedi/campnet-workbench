@@ -27,12 +27,12 @@ def not_found(what: str) -> AppError:
     )
 
 
-def conflict(what: str) -> AppError:
+def conflict(what: str, reason: str = "already exists") -> AppError:
     return AppError(
         ErrorCode.CONFLICT,
         MESSAGES[ErrorCode.CONFLICT],
         status_code=HTTPStatus.CONFLICT,
-        details=[{"location": None, "field": what, "reason": "already exists"}],
+        details=[{"location": None, "field": what, "reason": reason}],
     )
 
 

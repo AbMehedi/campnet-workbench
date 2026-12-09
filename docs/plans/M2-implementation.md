@@ -1108,6 +1108,10 @@ Acceptance: the suite passes. `compose.yaml` needs no change: `backend` and `wor
 share the `media` volume at `/var/lib/campnet/media`, and `worker-health` must not get it.
 
 ### Step 8 — M2-05a `processing_jobs`, import job, stale-job recovery
+Split on 2026-12-10: M2-05a1 ([plan](M2-05a1-processing-jobs.md): table and state machine, with
+attempt fencing, `clock_timestamp()` and `SKIP LOCKED` sweeps that supersede this step's SQL) and
+M2-05a2 (job function, worker sweeps at startup and periodically, logging, end-to-end tests).
+
 Files:
 - `backend/app/models/job.py`
 - the migration `<rev>_processing_jobs.py`
