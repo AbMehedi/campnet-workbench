@@ -45,7 +45,7 @@ Order changed 2026-12-10 (maintainer): the media path first, because real image 
 - [ ] M2-04h Name the unknown media types: extend the export check's `__typename` allowlist after one look at the type names (findings: `docs/testing/real-export-findings.md`)
 - [ ] M2-04i `apify.facebook_posts` v2: also map video thumbnails and link-preview images when present (optional: a missing one is not an error; every image a post showed, for reproducibility), new fingerprint, v1 unchanged (ADR 0006)
 - [ ] M2-07a `media_assets` + `post_media` (ordering) + registration during import
-- [ ] M2-08 Media download job, moved here 2026-12-10: signed image links (`oe=`) expire, so downloads start right after import, soonest expiry first. Needs its policy ADR first (platform terms, host allowlist, SSRF)
+- [ ] M2-08 Media download job, moved here 2026-12-10: signed image links (`oe=`) expire, so downloads start right after import, soonest expiry first. Policy: [ADR 0008](../architecture/decisions/0008-media-download-policy.md) (platform terms, host allowlist, SSRF)
 - [ ] M2-04f Seeded demo dataset generator (JSONL only) + `make-demo-dataset`; images wait for M2-07b (after the media path, 2026-12-10)
 - [ ] CP-1 Curator checkpoint (script in `docs/testing/CP-1-import.md`): import the synthetic dataset via the API docs, follow the job, read the validation report, re-import and confirm duplicates are skipped
 - [ ] M2-07b Attach media files (dev-only API + CLI bulk attach) with MIME/size/dimension validation

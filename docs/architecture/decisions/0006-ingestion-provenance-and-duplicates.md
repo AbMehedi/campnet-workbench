@@ -6,6 +6,7 @@ Amended: 2026-11-24, M2-03a (§3 fingerprint without URLs; §9 no author fallbac
 Amended: 2026-11-24, M2-04a (§3 what `content_changed` compares with, rejected records are not an
 occurrence of their key; §4 rejected rows may carry a source ID)
 Amended: 2026-12-10, ADR 0007 (erasure is required before a shared or deployed instance holds real data)
+Amended: 2026-12-10, ADR 0008 (§8 media download policy decided; download is slice M2-08)
 Amended: 2026-11-24, M2-03b (§2 posts are append-only; §4 posts' identity FK; §5 platform FK; open erasure covers `posts.source_metadata`)
 Roadmap: M2 · Plan: `docs/plans/M2-implementation.md` (decisions D1–D8)
 
