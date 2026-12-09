@@ -209,7 +209,7 @@ Every step:
   - [ ] CP-1 Curator checkpoint (script in docs/testing/CP-1-import.md)
   - [ ] M2-07a `media_assets` + `post_media` (ordering) + registration during import
   - [ ] M2-07b Attach media files (dev-only API + CLI bulk attach) with MIME/size/dimension validation
-  - [ ] M2-08 (deferred) Media download job — after a policy ADR (platform terms, host allowlist, SSRF)
+  - [ ] M2-08 Media download job — moved after M2-07a on 2026-12-10; policy in ADR 0008
   ```
 - Acceptance: `git log main` contains the M1-06 merge; roadmap renders with the list above.
 
