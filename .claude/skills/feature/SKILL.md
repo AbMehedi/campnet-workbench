@@ -71,6 +71,8 @@ once agreed.
 
 ## Phase 2 — Build
 
+- Load the `campnet-conventions` skill for the house patterns (models, migrations, errors,
+  tests, Unicode) and the design-doc section map.
 - Tests first where practical (write the failing test, then the code).
 - Respect layering: routes thin → services hold rules → repositories/models for data.
 - Model change → `uv run alembic revision --autogenerate -m "<slug>"`, then read and fix the
