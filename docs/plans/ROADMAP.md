@@ -36,14 +36,20 @@ reads the uploaded file from storage.
 - [x] M2-04e Dev services: `create_project`, `create_data_source` with validated input — [plan](M2-04e-dev-services.md)
 - [x] M2-04e2 Dev CLI: `python -m app.cli create-project / create-data-source` on the services — [plan](M2-04e2-dev-cli.md)
 - [x] M2-04g Real-export check: `python -m app.devtools.check_export` prints aggregates only (ADR 0007) — [plan](M2-04g-real-export-check.md)
-- [ ] M2-04f Seeded demo dataset generator (JSONL only) + `make-demo-dataset`; images wait for M2-07b
+
+Order changed 2026-12-10 (maintainer): the media path first, because real image links expire about 4½ days after a scrape (`docs/testing/real-export-findings.md`). M2-05b moves with it: imports need a way in before M2-08 can download.
+
 - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
 - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
 - [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
-- [ ] CP-1 Curator checkpoint (script in `docs/testing/CP-1-import.md`): import the synthetic dataset via the API docs, follow the job, read the validation report, re-import and confirm duplicates are skipped
+- [ ] M2-04h Name the unknown media types: extend the export check's `__typename` allowlist after one look at the type names (findings: `docs/testing/real-export-findings.md`)
+- [ ] M2-04i `apify.facebook_posts` v2: also map video thumbnails and link-preview images when present (optional: a missing one is not an error; every image a post showed, for reproducibility), new fingerprint, v1 unchanged (ADR 0006)
 - [ ] M2-07a `media_assets` + `post_media` (ordering) + registration during import
 - [ ] M2-08 Media download job, moved here 2026-12-10: signed image links (`oe=`) expire, so downloads start right after import, soonest expiry first. Needs its policy ADR first (platform terms, host allowlist, SSRF)
+- [ ] M2-04f Seeded demo dataset generator (JSONL only) + `make-demo-dataset`; images wait for M2-07b (after the media path, 2026-12-10)
+- [ ] CP-1 Curator checkpoint (script in `docs/testing/CP-1-import.md`): import the synthetic dataset via the API docs, follow the job, read the validation report, re-import and confirm duplicates are skipped
 - [ ] M2-07b Attach media files (dev-only API + CLI bulk attach) with MIME/size/dimension validation
+- [ ] (future) Video files: download and store the videos themselves, after M2-08 (only thumbnails before that)
 - [ ] (open, before any shared or deployed instance holds real data) Legal/ethical erasure procedure (ADR 0006, 0007)
 
 ## M3 — OCR and text correction
