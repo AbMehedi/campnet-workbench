@@ -38,6 +38,18 @@ docker compose ps
   Generate a key with `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
 - Frontend: http://localhost:5173
 
+Create a project and a data source (development and test only: the commands are refused when
+`APP_ENV=production`; there is no authentication yet). Each command prints the new ID and
+nothing else on stdout:
+
+```sh
+docker compose exec backend python -m app.cli create-project --slug demo --name "Synthetic demo" --language bn
+docker compose exec backend python -m app.cli create-data-source --project demo --name "Synthetic source" --adapter apify.facebook_posts
+```
+
+A value that starts with `-` must be written `--name=-x`. Exit codes: 0 success, 1 refused, 2 usage
+error, 3 unexpected error.
+
 Stop with `docker compose down`. Avoid `down -v` unless you mean to delete the local database
 and media volumes.
 

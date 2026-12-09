@@ -201,7 +201,7 @@ Every step:
   - [x] M2-04c Import run: run_import, chunker, retry, concurrency (plan: M2-04c-run-import.md)
   - [x] M2-04d Synthetic fixtures + end-to-end import test (plan: M2-04d-fixtures.md)
   - [x] M2-04e Dev services (create project / data source) (plan: M2-04e-dev-services.md)
-  - [ ] M2-04e2 Dev CLI
+  - [x] M2-04e2 Dev CLI (plan: M2-04e2-dev-cli.md)
   - [ ] M2-04f Seeded demo dataset generator (JSONL only)
   - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
   - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
@@ -984,8 +984,7 @@ Files:
 - `backend/app/cli.py`
 - `backend/app/services/{projects,data_sources}.py`
 - `backend/pyproject.toml` (add `pillow` as a **runtime** dependency, since it is also used in
-  step 12)
-- `uv.lock`
+  step 12) and `uv.lock`: **M2-07b, not now**
 - `backend/tests/unit/test_synthetic_apify.py`, `backend/tests/integration/test_cli.py`
 
 Fixture rules (AGENTS.md rule 1):
@@ -1015,34 +1014,33 @@ Fixture rules (AGENTS.md rule 1):
 - a blank line;
 - the same `postId` twice.
 
-Dev CLI (`python -m app.cli <command>`):
-- Use argparse. Call `load_settings_or_exit()` and the logging configuration with service
-  `"worker"`. If `Service` literal needs it, add `"cli"`.
-- Exit code 0 on success, 1 for a validation error, with a one-line stderr message that never
-  contains secrets.
+Dev CLI (`python -m app.cli <command>`), as built in M2-04e2 (`M2-04e2-dev-cli.md`):
+- argparse only. **No logging setup and no `"cli"` service literal** (it would put JSON log lines
+  on stdout, next to the printed ID); settings come from `load_settings_or_exit()`.
+- Exit codes: 0 success, 1 refused, 2 usage, **3 unexpected** (one line with the exception type
+  and a fixed hint, never its text). **Refuses `APP_ENV=production`** (M4's bootstrap relaxes it).
+  stdout is exactly the new ID, printed after the commit.
 - Commands:
   - `create-project --slug S --name N --language bn [--timezone Asia/Dhaka]` → prints the
     project id.
   - `create-data-source --project S --name N --adapter apify.facebook_posts` → prints the id.
     The platform comes from the adapter's `source_platform`. An unknown adapter exits 1.
-  - `make-demo-dataset --out DIR [--posts 30] [--seed 1]`:
-    - writes `DIR/facebook_posts.jsonl` and `DIR/media/<source_media_id>.png`;
-    - images are generated deterministically with Pillow (solid colours plus simple shapes; no
-      text rendering needed);
+  - `make-demo-dataset --out DIR [--posts 30] [--seed 1]`: **moved to M2-04f, JSONL only** (no
+    images and no Pillow until M2-07b):
+    - writes `DIR/facebook_posts.jsonl`;
     - default `DIR` is `var/demo`, which is git-ignored. Refuse paths inside `tests/fixtures`.
-- The services hold the rules: slug format, language not blank, adapter exists. The CLI only
-  parses arguments and prints.
+- The services (M2-04e) hold the rules. The CLI only parses arguments and prints.
 
 Tests:
 - **Unit:** the generator is deterministic for a given seed, its output parses with zero issues
-  through the parser and adapter, and its image files are valid PNGs.
+  through the parser and adapter (M2-04f); its image files are valid PNGs (M2-07b).
 - **Integration:**
   - CLI `main(argv)` creates a project and a data source;
   - a duplicate slug or data-source name exits 1;
   - an unknown adapter exits 1.
 
 Acceptance:
-- `uv run python -m app.cli make-demo-dataset --out ../var/demo` produces files.
+- (M2-04f) `uv run python -m app.cli make-demo-dataset --out ../var/demo` produces files.
 - `git status` shows no new tracked data outside `backend/tests/fixtures/`.
 - The suite passes.
 
@@ -1654,7 +1652,7 @@ Acceptance:
     an ADR.
 - **Build-time decisions explicitly left to you:**
   - exact module split inside `repositories/` (keep it minimal);
-  - whether `Service` gets a `"cli"` literal;
+  - ~~whether `Service` gets a `"cli"` literal~~ (decided in M2-04e2: no logging setup, no literal);
   - the RQ 3 keyword for the job timeout (`timeout` vs `job_timeout`; verify);
   - how tests inject storage (prefer an `lru_cache`d `get_storage()` with an override). Record
     the choice in the commit message.
