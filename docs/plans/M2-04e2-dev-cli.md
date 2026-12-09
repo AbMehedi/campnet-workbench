@@ -138,5 +138,6 @@ No migration, no model change.
   broken pipe on the final print still shows Python's traceback (a dev-only tool).
 - Checks run in the test container (`docker compose --profile test run backend-test`): ruff
   format and check, mypy, 729 passed, 1 skipped (`.env.example` is not in the container).
-- Manual Docker check: not run yet; it writes two synthetic rows to the dev database, so it waits
-  for the maintainer.
+- Manual Docker check: run by the maintainer on 2026-12-09 in the dev stack. `create-project` and
+  `create-data-source` each printed one UUID; repeating `create-project` printed the one-line
+  `CONFLICT` refusal. (Recorded on the M2-04g branch.)

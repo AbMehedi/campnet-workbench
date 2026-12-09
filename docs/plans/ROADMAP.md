@@ -35,6 +35,7 @@ reads the uploaded file from storage.
 - [x] M2-04d Synthetic Apify fixture files (small JSON/JSONL, edge cases) + an end-to-end import test + a rule-1 guard — [plan](M2-04d-fixtures.md)
 - [x] M2-04e Dev services: `create_project`, `create_data_source` with validated input — [plan](M2-04e-dev-services.md)
 - [x] M2-04e2 Dev CLI: `python -m app.cli create-project / create-data-source` on the services — [plan](M2-04e2-dev-cli.md)
+- [x] M2-04g Real-export check: `python -m app.devtools.check_export` prints aggregates only (ADR 0007) — [plan](M2-04g-real-export-check.md)
 - [ ] M2-04f Seeded demo dataset generator (JSONL only) + `make-demo-dataset`; images wait for M2-07b
 - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
 - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
