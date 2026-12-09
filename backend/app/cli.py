@@ -1,4 +1,4 @@
-"""Dev CLI (M2-04e2; rules in docs/plans/M2-04e2-dev-cli.md). Synthetic data only.
+"""Dev CLI (M2-04e2; rules in docs/plans/M2-04e2-dev-cli.md). Local development only (ADR 0007).
 
     python -m app.cli create-project --slug demo --name Demo --language bn
     python -m app.cli create-data-source --project demo --name "Demo posts" \\
@@ -47,7 +47,7 @@ _EPILOG = "A value that starts with '-' must be written with '=', for example --
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
-        description="CampNet dev CLI (development and test only, synthetic data only).",
+        description="CampNet dev CLI (development and test only).",
         epilog=_EPILOG,
         allow_abbrev=False,
     )

@@ -2,6 +2,7 @@
 
 Date: 2026-11-23
 Status: Accepted
+Amended: 2026-12-10, ADR 0007 (real data in local development)
 
 ## Context
 AGENTS.md rule 6 forbids stack traces in API errors, health checks **and logs**. Applied strictly,
@@ -29,5 +30,6 @@ bugs when found and filter them specifically.
 ## Consequences
 - Production debugging relies on request IDs and stable error codes; reproduce locally for
   tracebacks.
-- Researchers must not run `APP_ENV=development` against real data.
+- ~~Researchers must not run `APP_ENV=development` against real data.~~ Amended by ADR 0007:
+  allowed in the maintainer's local stack; its logs then count as real data.
 - AGENTS.md rule 6 is amended to reference this ADR.

@@ -3,6 +3,7 @@
 Date: 2026-11-24
 Status: Accepted
 Extends: ADR 0003 (`APP_ENV` defaults to `production`)
+Amended: 2026-12-10, ADR 0007 (real data in local development)
 
 ## Context
 The code default for `APP_SECRET_KEY` was a public placeholder, and the code default for
@@ -43,7 +44,8 @@ M4-01, so the guard is added before anything depends on the key.
   **`test`** accepts them silently.
 
 ## Consequences
-- `development` and `test` are **never for deployments or real data**. Both disable this guard.
+- `development` and `test` are **never for deployments**. Both disable this guard. Real data is
+  allowed only in the maintainer's local development stack, with real secrets (ADR 0007).
   `test` also exposes `/api/docs` today (docs are gated on `== "production"`). A later hardening
   slice may refuse `test` outside pytest and gate docs on strict mode.
 - Any CI or deploy job that starts the app or runs migrations with `APP_ENV=production` (or any
