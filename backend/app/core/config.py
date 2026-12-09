@@ -135,8 +135,8 @@ def _warn_insecure_once(message: str) -> None:
         return
     _insecure_warning_emitted = True
     warnings.warn(
-        f"{message}. Accepted only because APP_ENV=development; never use it with real data "
-        "or for deployments.",
+        f"{message}. Accepted only because APP_ENV=development; never use it for deployments, "
+        "and set real secrets before loading real data (ADR 0007).",
         InsecureSettingsWarning,
         stacklevel=2,
     )

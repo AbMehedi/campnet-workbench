@@ -6,8 +6,11 @@ decision; the software preserves evidence and provenance.
 
 ## Non-negotiable rules
 
-1. **No real research data or secrets, ever.** Don't commit or paste real posts, media, OCR output,
-   annotations, `.env`, or credentials. Tests and fixtures use synthetic data only.
+1. **No real research data or secrets in git or chats.** Don't commit or paste real posts, media,
+   OCR output, annotations, logs of a stack holding real data, `.env`, or credentials, and don't
+   open real data files yourself; tools for real data print aggregates only. Real data may live
+   in the maintainer's local development stack (ADR 0007). Tests and fixtures use synthetic data
+   only.
 2. **Never push without the maintainer's explicit permission** — ask every time, for every push
    (including `gh pr create`). Local commits are fine. Never rewrite published history
    (force-push, amending pushed commits) unless the maintainer explicitly asks.
@@ -19,7 +22,8 @@ decision; the software preserves evidence and provenance.
 5. **Server is the authority** for permissions and workflow state; the frontend never decides.
 6. **Don't leak internals** in API errors, health checks or logs: no stack traces, SQL, storage
    keys, paths, credentials, or post text. Sole exception: tracebacks in logs when
-   `APP_ENV=development` (ADR 0003) — never run development mode on real data.
+   `APP_ENV=development` (ADR 0003); such logs count as real data when the stack holds it
+   (ADR 0007).
 7. **Small steps.** One feature slice per branch/PR, with tests. Don't scaffold modules ahead of
    need.
 

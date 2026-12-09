@@ -5,7 +5,8 @@ plan file. Split anything that feels bigger than one sitting. Milestones follow 
 
 **Manual checkpoints (`CP-n`)** are user-perspective tests, run by hand from a short written
 script ("do X, expect Y") that is kept under `docs/testing/`, with results recorded there.
-Synthetic data only (AGENTS.md rule 1); never in `APP_ENV=development` with real data.
+Tests, fixtures and CI use synthetic data only (AGENTS.md rule 1). Real data may be used in the
+maintainer's local development stack, never in git (ADR 0007).
 
 ## M1 — Backend foundation (finish)
 
@@ -40,9 +41,9 @@ reads the uploaded file from storage.
 - [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
 - [ ] CP-1 Curator checkpoint (script in `docs/testing/CP-1-import.md`): import the synthetic dataset via the API docs, follow the job, read the validation report, re-import and confirm duplicates are skipped
 - [ ] M2-07a `media_assets` + `post_media` (ordering) + registration during import
+- [ ] M2-08 Media download job, moved here 2026-12-10: signed image links (`oe=`) expire, so downloads start right after import, soonest expiry first. Needs its policy ADR first (platform terms, host allowlist, SSRF)
 - [ ] M2-07b Attach media files (dev-only API + CLI bulk attach) with MIME/size/dimension validation
-- [ ] M2-08 (deferred) Media download job — after a policy ADR (platform terms, host allowlist, SSRF)
-- [ ] (open, before real data) Legal/ethical erasure procedure (ADR 0006)
+- [ ] (open, before any shared or deployed instance holds real data) Legal/ethical erasure procedure (ADR 0006, 0007)
 
 ## M3 — OCR and text correction
 
