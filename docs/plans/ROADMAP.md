@@ -39,7 +39,7 @@ reads the uploaded file from storage.
 
 Order changed 2026-12-10 (maintainer): the media path first, because real image links expire about 4½ days after a scrape (`docs/testing/real-export-findings.md`). M2-05b moves with it: imports need a way in before M2-08 can download.
 
-- [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
+- [x] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads) — [plan](M2-06-storage.md)
 - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
 - [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
 - [ ] M2-04h Name the unknown media types: extend the export check's `__typename` allowlist after one look at the type names (findings: `docs/testing/real-export-findings.md`)

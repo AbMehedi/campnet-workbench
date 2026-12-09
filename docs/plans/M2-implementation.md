@@ -203,7 +203,7 @@ Every step:
   - [x] M2-04e Dev services (create project / data source) (plan: M2-04e-dev-services.md)
   - [x] M2-04e2 Dev CLI (plan: M2-04e2-dev-cli.md)
   - [ ] M2-04f Seeded demo dataset generator (JSONL only)
-  - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
+  - [x] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
   - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
   - [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
   - [ ] CP-1 Curator checkpoint (script in docs/testing/CP-1-import.md)
@@ -1055,6 +1055,10 @@ Acceptance:
 - The suite passes.
 
 ### Step 7 — M2-06 Storage interface + local adapter
+Refined and superseded by [M2-06-storage.md](M2-06-storage.md) (`ReadableBinary` input,
+`IO[bytes]` from `open`, `*Error` exception names, `StorageNotConfiguredError`, per-level
+directory modes, path-free OS errors).
+
 Files:
 - `backend/app/storage/__init__.py` (`build_storage(settings) -> ObjectStorage`)
 - `backend/app/storage/base.py`
