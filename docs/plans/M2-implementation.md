@@ -201,7 +201,7 @@ Every step:
   - [x] M2-04c Import run: run_import, chunker, retry, concurrency (plan: M2-04c-run-import.md)
   - [x] M2-04d Synthetic fixtures + end-to-end import test (plan: M2-04d-fixtures.md)
   - [x] M2-04e Dev services (create project / data source) (plan: M2-04e-dev-services.md)
-  - [ ] M2-04e2 Dev CLI
+  - [x] M2-04e2 Dev CLI (plan: M2-04e2-dev-cli.md)
   - [ ] M2-04f Seeded demo dataset generator (JSONL only)
   - [ ] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads)
   - [ ] M2-05a `processing_jobs` + import job + stale-job recovery (found in M1-05)
@@ -976,6 +976,14 @@ steps) `processing_jobs` and `media_assets` transitions issue UPDATE statements.
 > `create-project` / `create-data-source` commands; M2-04f = the seeded generator and
 > `make-demo-dataset`. **No images and no Pillow here:** import ignores media, so PNG generation
 > and the Pillow dependency move to M2-07b (rule 7).
+
+> **As built, M2-04e2 (2026-12-09, `M2-04e2-dev-cli.md`):** the CLI has `create-project` and
+> `create-data-source` only; `make-demo-dataset` is M2-04f. It refuses any `APP_ENV` other than
+> `development`/`test` (`settings.is_strict`). Exit codes: 0 done, 1 refused, 2 usage,
+> **3 unexpected** (type name plus a fixed hint, never the text). A refusal is one stderr line;
+> validation errors name the option (`--language`), not the service field. **No logging setup** (this
+> replaces "service `worker`" below), and it never imports `app.main`.
+
 Files:
 - `backend/tests/fixtures/apify/facebook_posts_small.json`
 - `backend/tests/fixtures/apify/facebook_posts_small.jsonl`, the same records as the `.json` file
