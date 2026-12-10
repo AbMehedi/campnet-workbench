@@ -20,6 +20,14 @@ _SLUG = re.compile(SLUG_PATTERN)
 _LANGUAGE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
 
 
+def check_language_tag(value: object, field: str) -> str:
+    """A BCP 47-shaped tag (``bn``, ``bn-BD``), ASCII only, at most 35 characters."""
+    tag = clean_text(value, field, max_len=35)
+    if _LANGUAGE.fullmatch(tag) is None:
+        raise invalid(field, "must look like a BCP 47 tag, for example bn or bn-BD")
+    return tag
+
+
 @lru_cache
 def _timezones() -> frozenset[str]:
     return frozenset(zoneinfo.available_timezones())
@@ -44,9 +52,7 @@ def create_project(
     if not is_valid_slug(slug):
         raise invalid("slug", "use lowercase letters and digits, separated by single hyphens")
     clean_text(name, "name", max_len=200)
-    clean_text(default_language, "default_language", max_len=35)
-    if _LANGUAGE.fullmatch(default_language) is None:
-        raise invalid("default_language", "must look like a BCP 47 tag, for example bn or bn-BD")
+    check_language_tag(default_language, "default_language")
     clean_text(timezone, "timezone", max_len=64)
     if timezone not in _timezones():
         raise invalid("timezone", "is not a known IANA time zone")

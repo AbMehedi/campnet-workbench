@@ -36,6 +36,23 @@ def conflict(what: str, reason: str = "already exists") -> AppError:
     )
 
 
+def too_large(what: str) -> AppError:
+    return AppError(
+        ErrorCode.PAYLOAD_TOO_LARGE,
+        MESSAGES[ErrorCode.PAYLOAD_TOO_LARGE],
+        status_code=HTTPStatus.CONTENT_TOO_LARGE,
+        details=[{"location": None, "field": what, "reason": "too large"}],
+    )
+
+
+def unavailable() -> AppError:
+    return AppError(
+        ErrorCode.SERVICE_UNAVAILABLE,
+        MESSAGES[ErrorCode.SERVICE_UNAVAILABLE],
+        status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+    )
+
+
 def clean_text(value: object, field: str, *, max_len: int | None, blank: bool = False) -> str:
     """A text input that is safe to hand to PostgreSQL, or ``invalid(field, ...)``.
 

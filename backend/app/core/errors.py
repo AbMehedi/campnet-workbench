@@ -25,7 +25,11 @@ class ErrorCode(StrEnum):
     NOT_FOUND = "NOT_FOUND"
     CONFLICT = "CONFLICT"
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
+    LENGTH_REQUIRED = "LENGTH_REQUIRED"
+    PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
+    UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE"
     INTERNAL_ERROR = "INTERNAL_ERROR"
+    SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
 
 
 MESSAGES: dict[ErrorCode, str] = {
@@ -36,7 +40,11 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.NOT_FOUND: "Resource not found.",
     ErrorCode.CONFLICT: "The request conflicts with existing data.",
     ErrorCode.METHOD_NOT_ALLOWED: "Method not allowed.",
+    ErrorCode.LENGTH_REQUIRED: "The request must declare its Content-Length.",
+    ErrorCode.PAYLOAD_TOO_LARGE: "The request body is too large.",
+    ErrorCode.UNSUPPORTED_MEDIA_TYPE: "The request body has an unsupported media type.",
     ErrorCode.INTERNAL_ERROR: "An internal error occurred.",
+    ErrorCode.SERVICE_UNAVAILABLE: "The service is temporarily unavailable.",
 }
 
 _STATUS_CODES: dict[int, ErrorCode] = {
@@ -46,6 +54,10 @@ _STATUS_CODES: dict[int, ErrorCode] = {
     HTTPStatus.NOT_FOUND: ErrorCode.NOT_FOUND,
     HTTPStatus.CONFLICT: ErrorCode.CONFLICT,
     HTTPStatus.METHOD_NOT_ALLOWED: ErrorCode.METHOD_NOT_ALLOWED,
+    HTTPStatus.LENGTH_REQUIRED: ErrorCode.LENGTH_REQUIRED,
+    HTTPStatus.CONTENT_TOO_LARGE: ErrorCode.PAYLOAD_TOO_LARGE,
+    HTTPStatus.UNSUPPORTED_MEDIA_TYPE: ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+    HTTPStatus.SERVICE_UNAVAILABLE: ErrorCode.SERVICE_UNAVAILABLE,
     HTTPStatus.UNPROCESSABLE_CONTENT: ErrorCode.VALIDATION_ERROR,
 }
 
@@ -102,6 +114,16 @@ def error_response(
     )
 
 
+# Pydantic messages of these types quote part of the input ("invalid character: found `x` at
+# 0"): replaced by a fixed reason (rule 6). Other messages our routes can raise (missing, enum,
+# literal, int parsing) name only the expected values.
+_FIXED_REASONS = {
+    "uuid_parsing": "must be a UUID",
+    "uuid_type": "must be a UUID",
+    "uuid_version": "must be a UUID",
+}
+
+
 def validation_details(exc: RequestValidationError) -> list[dict[str, Any]]:
     """Field-level details without echoing submitted values (pydantic `input`/`ctx`)."""
     details: list[dict[str, Any]] = []
@@ -110,7 +132,8 @@ def validation_details(exc: RequestValidationError) -> list[dict[str, Any]]:
         location = loc[0] if loc else None
         # Invalid JSON reports a character offset, not a field path.
         field = None if err.get("type") == "json_invalid" else (".".join(loc[1:]) or None)
-        details.append({"location": location, "field": field, "reason": str(err.get("msg", ""))})
+        reason = _FIXED_REASONS.get(str(err.get("type")), str(err.get("msg", "")))
+        details.append({"location": location, "field": field, "reason": reason})
     return details
 
 

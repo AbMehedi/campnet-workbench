@@ -1,4 +1,4 @@
-"""Writes to ``import_batches``. Only the batch results are ever updated, and only once."""
+"""``import_batches``: reads, and the results update (written only once)."""
 
 import uuid
 
@@ -52,3 +52,20 @@ def is_open(session: Session, batch_id: uuid.UUID) -> bool:
         ImportBatch.id == batch_id, ImportBatch.completed_at.is_(None)
     )
     return session.execute(stmt).first() is not None
+
+
+def same_file_ids(
+    session: Session, project_id: uuid.UUID, sha256: str, *, exclude: uuid.UUID, limit: int = 5
+) -> list[uuid.UUID]:
+    """Earlier batches of the project with the same file, newest first (UUIDv7 ids)."""
+    stmt = (
+        select(ImportBatch.id)
+        .where(
+            ImportBatch.project_id == project_id,
+            ImportBatch.file_sha256 == sha256,
+            ImportBatch.id != exclude,
+        )
+        .order_by(ImportBatch.id.desc())
+        .limit(limit)
+    )
+    return list(session.scalars(stmt))
