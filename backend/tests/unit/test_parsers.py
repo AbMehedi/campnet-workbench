@@ -469,7 +469,7 @@ class _EndlessStream:
 )
 def test_iter_records_is_lazy(fmt: ImportFormat, head: bytes, unit: bytes) -> None:
     stream = _EndlessStream(head, unit)
-    records: Iterator[ParsedRecord] = iter_records(stream, fmt)  # type: ignore[arg-type]
+    records: Iterator[ParsedRecord] = iter_records(stream, fmt)
     first = [next(records) for _ in range(3)]
     assert [r.payload for r in first] == [{"a": 1}] * 3
 

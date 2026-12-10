@@ -31,7 +31,24 @@ def is_valid_request_id(value: object) -> TypeGuard[str]:
 
 
 # The only `extra` keys that may appear in a log line.
-ALLOWED_EXTRA_FIELDS = ("code", "exc_type", "method", "path", "status", "duration_ms")
+ALLOWED_EXTRA_FIELDS = (
+    "code",
+    "exc_type",
+    "method",
+    "path",
+    "status",
+    "duration_ms",
+    # processing jobs (M2-05a2): ids and counts only, never file names, keys or record text
+    "processing_job_id",
+    "job_type",
+    "import_batch_id",
+    "attempt",
+    "count",
+    "records_total",
+    "records_accepted",
+    "records_duplicate",
+    "records_rejected",
+)
 
 
 class JsonFormatter(logging.Formatter):

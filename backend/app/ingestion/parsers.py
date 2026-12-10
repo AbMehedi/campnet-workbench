@@ -41,7 +41,7 @@ import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import BinaryIO, NoReturn
+from typing import NoReturn, Protocol
 
 from app.ingestion.issues import FileErrorCode, ImportFileError, Issue, IssueCode, Severity
 from app.models.imports import ImportFormat
@@ -65,6 +65,12 @@ _FOREIGN_BOMS = (
     codecs.BOM_UTF16_LE,
     codecs.BOM_UTF16_BE,
 )
+
+
+class ByteReader(Protocol):
+    """All the parsers need from a stream: open files, storage handles, wrapping readers."""
+
+    def read(self, size: int = -1, /) -> bytes: ...
 
 
 @dataclass(frozen=True)
@@ -187,7 +193,7 @@ def _decode_record(
 # --- reading --------------------------------------------------------------------------------
 
 
-def _chunks(stream: BinaryIO) -> Iterator[bytes]:
+def _chunks(stream: ByteReader) -> Iterator[bytes]:
     """The file's bytes in chunks, after removing a UTF-8 BOM and refusing UTF-16/32."""
     head = b""
     while len(head) < 4:  # short reads are allowed: loop until 4 bytes or EOF
@@ -307,7 +313,7 @@ def _iter_array_elements(chunks: Iterator[bytes]) -> Iterator[bytes | None]:
         _invalid_json()
 
 
-def validate_json_array(stream: BinaryIO) -> int:
+def validate_json_array(stream: ByteReader) -> int:
     """Pre-pass over the whole file: check it is one valid JSON array; return its length.
 
     Decodes every element, so a grammar error anywhere fails here, before anything is written.
@@ -321,7 +327,7 @@ def validate_json_array(stream: BinaryIO) -> int:
     return count
 
 
-def _iter_json_array(stream: BinaryIO) -> Iterator[ParsedRecord]:
+def _iter_json_array(stream: ByteReader) -> Iterator[ParsedRecord]:
     for index, raw in enumerate(_iter_array_elements(_chunks(stream))):
         yield _decode_record(index, None, raw, in_array=True)
 
@@ -364,7 +370,7 @@ def _is_blank(content: bytes | None) -> bool:
     return content is not None and not content.strip(_JSON_WHITESPACE)
 
 
-def count_jsonl_records(stream: BinaryIO) -> int:
+def count_jsonl_records(stream: ByteReader) -> int:
     """Pre-pass: the number of non-blank lines (each becomes one raw record)."""
     count = 0
     for _, content in _iter_lines(_chunks(stream)):
@@ -375,7 +381,7 @@ def count_jsonl_records(stream: BinaryIO) -> int:
     return count
 
 
-def _iter_jsonl(stream: BinaryIO) -> Iterator[ParsedRecord]:
+def _iter_jsonl(stream: ByteReader) -> Iterator[ParsedRecord]:
     index = 0
     for line_number, content in _iter_lines(_chunks(stream)):
         if _is_blank(content):
@@ -387,7 +393,7 @@ def _iter_jsonl(stream: BinaryIO) -> Iterator[ParsedRecord]:
 # --- entry point ----------------------------------------------------------------------------
 
 
-def iter_records(stream: BinaryIO, fmt: ImportFormat) -> Iterator[ParsedRecord]:
+def iter_records(stream: ByteReader, fmt: ImportFormat) -> Iterator[ParsedRecord]:
     """Yield every record in file order, lazily. Run the matching pre-pass first."""
     if fmt is ImportFormat.JSON:
         return _iter_json_array(stream)

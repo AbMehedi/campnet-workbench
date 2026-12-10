@@ -42,6 +42,7 @@ class JobErrorCode(StrEnum):
     TRANSIENT_ERROR = "TRANSIENT_ERROR"
     INTERNAL_ERROR = "INTERNAL_ERROR"
     FILE_MISSING = "FILE_MISSING"
+    JOB_TIMEOUT = "JOB_TIMEOUT"  # the queue's time limit; a retry would hit it again (M2-05a2)
 
 
 def check_error_code(code: str) -> str:
@@ -76,6 +77,11 @@ def create_import_job(
     if not add_if_unique(session, job, "uq_processing_jobs_import_batch_id"):
         raise conflict("processing job")
     return job
+
+
+def mark_enqueued(session: Session, job_id: uuid.UUID) -> bool:
+    """Set ``enqueued_at`` after a delivery was queued (no-op unless the job is ``queued``)."""
+    return repo.mark_enqueued(session, job_id)
 
 
 def start_job(session: Session, job_id: uuid.UUID) -> ProcessingJob | None:
