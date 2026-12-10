@@ -121,6 +121,35 @@ def test_on_chunk_gets_the_running_stored_count(committed_sessionmaker: Factory)
     assert seen == [4, 6]
 
 
+def test_on_finalize_runs_in_the_finalize_transaction(committed_sessionmaker: Factory) -> None:
+    sm = committed_sessionmaker
+    ids = _project(sm)
+    seen: list[object] = []
+
+    def check(session: Session) -> None:  # sees the finalized batch before the commit
+        batch = session.get(ImportBatch, ids.batch_id)
+        assert batch is not None
+        seen.append(batch.completed_at)
+
+    run_import(sm, ids.batch_id, MIXED, on_finalize=check)
+    assert len(seen) == 1 and seen[0] is not None
+
+
+def test_a_failing_on_finalize_leaves_the_batch_open(committed_sessionmaker: Factory) -> None:
+    sm = committed_sessionmaker
+    ids = _project(sm)
+
+    def fail(_session: Session) -> None:
+        raise RuntimeError("synthetic")
+
+    with pytest.raises(RuntimeError):
+        run_import(sm, ids.batch_id, MIXED, on_finalize=fail)
+    assert _batch_row(sm, ids.batch_id).completed_at is None
+    run_import(sm, ids.batch_id, MIXED)  # a retry stores nothing twice and finalizes
+    assert _outcomes(sm, ids.batch_id) == EXPECTED
+    assert _batch_row(sm, ids.batch_id).completed_at is not None
+
+
 def test_the_byte_limit_splits_chunks(committed_sessionmaker: Factory) -> None:
     sm = committed_sessionmaker
     ids = _project(sm)

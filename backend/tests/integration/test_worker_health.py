@@ -7,7 +7,8 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
-from rq import Queue
+from rq import Queue, Worker
+from rq.defaults import DEFAULT_MAINTENANCE_TASK_INTERVAL
 from rq.job import JobStatus
 from rq.registry import FailedJobRegistry
 
@@ -16,7 +17,14 @@ from app.core.logging import FirstLineFilter, JsonFormatter, configure_logging, 
 from app.db.redis import request_redis_client
 from app.processing.health import LOCK_KEY, PENDING_SINCE_KEY, STALE_AFTER_S, redis_now
 from app.processing.queues import DEFAULT_QUEUE, HEALTH_QUEUE, enqueue
-from app.worker import WORKER_TTL_S, CampnetWorker, CorrelatedSimpleWorker, build_worker
+from app.worker import (
+    SWEEP_INTERVAL_S,
+    WORKER_TTL_S,
+    CampnetWorker,
+    CorrelatedSimpleWorker,
+    StaleJobSweepMixin,
+    build_worker,
+)
 
 ALLOWED = {
     "status": {"ok", "pending", "degraded"},
@@ -83,6 +91,13 @@ def test_build_worker_settings(redis_client: Redis) -> None:
     assert worker.queue_names() == [HEALTH_QUEUE]
     assert worker.worker_ttl == WORKER_TTL_S
     assert worker.log_job_description is False
+    # Only the default worker sweeps stale processing jobs every minute (M2-05a2).
+    assert worker.maintenance_interval == DEFAULT_MAINTENANCE_TASK_INTERVAL
+    assert build_worker(DEFAULT_QUEUE, redis_client).maintenance_interval == SWEEP_INTERVAL_S == 60
+    # The forking production worker sweeps too, and still runs RQ's own maintenance.
+    mro = type(build_worker(DEFAULT_QUEUE, redis_client)).__mro__
+    assert mro.index(StaleJobSweepMixin) < mro.index(Worker)
+    assert CampnetWorker.run_maintenance_tasks is StaleJobSweepMixin.run_maintenance_tasks
 
 
 def test_no_worker_is_degraded(api_client: TestClient) -> None:

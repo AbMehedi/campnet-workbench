@@ -6,20 +6,28 @@ the main worker serves ``default``; a small separate process serves ``health`` (
 """
 
 import argparse
+import logging
 from collections.abc import Sequence
 from typing import Any
 
 from redis import Redis
 from rq import Queue, SimpleWorker, Worker
+from rq.defaults import DEFAULT_MAINTENANCE_TASK_INTERVAL
 from rq.job import Job
 
 from app.core.config import Settings, load_settings_or_exit
 from app.core.logging import configure_logging, is_valid_request_id, job_id_var, request_id_var
+from app.processing.jobs import sweep_stale_jobs
 from app.processing.queues import DEFAULT_QUEUE, WORKER_QUEUE_CHOICES
+
+logger = logging.getLogger(__name__)
 
 # Idle workers refresh their registry key every WORKER_TTL - 15 s; the key expires
 # WORKER_TTL + 60 s after the last refresh, so a dead worker disappears within ~2 min.
 WORKER_TTL_S = 60
+# The default worker sweeps stale processing jobs this often (plan M2-05a2). RQ checks between
+# dequeues, so an idle worker sweeps about every 90 s (two 45 s dequeue timeouts).
+SWEEP_INTERVAL_S = 60
 
 
 class CorrelatedJobMixin:
@@ -41,11 +49,29 @@ class CorrelatedJobMixin:
             job_id_var.reset(job_token)
 
 
-class CampnetWorker(CorrelatedJobMixin, Worker):
+class StaleJobSweepMixin:
+    """On a worker serving ``default``, RQ's maintenance also sweeps stale processing jobs.
+
+    RQ runs maintenance on the first loop iteration (so this is also the startup sweep) and then
+    every ``maintenance_interval`` seconds. A failing sweep is logged and never stops the worker.
+    The ``health`` worker never sweeps: it stays free of the database (plan 0004).
+    """
+
+    def run_maintenance_tasks(self) -> None:
+        super().run_maintenance_tasks()  # type: ignore[misc]
+        if not any(queue.name == DEFAULT_QUEUE for queue in self.queues):  # type: ignore[attr-defined]
+            return
+        try:
+            sweep_stale_jobs(self.connection)  # type: ignore[attr-defined]
+        except Exception as exc:
+            logger.warning("stale-job sweep failed", extra={"exc_type": type(exc).__name__})
+
+
+class CampnetWorker(CorrelatedJobMixin, StaleJobSweepMixin, Worker):
     pass
 
 
-class CorrelatedSimpleWorker(CorrelatedJobMixin, SimpleWorker):
+class CorrelatedSimpleWorker(CorrelatedJobMixin, StaleJobSweepMixin, SimpleWorker):
     """Non-forking variant (tests)."""
 
 
@@ -71,6 +97,9 @@ def build_worker(queue_name: str, connection: Redis) -> CampnetWorker:
         [Queue(queue_name, connection=connection)],
         connection=connection,
         worker_ttl=WORKER_TTL_S,
+        maintenance_interval=(
+            SWEEP_INTERVAL_S if queue_name == DEFAULT_QUEUE else DEFAULT_MAINTENANCE_TASK_INTERVAL
+        ),
         # Job descriptions include the repr of job arguments.
         log_job_description=False,
     )

@@ -208,6 +208,7 @@ def run_import(
     records: Iterable[ParsedRecord],
     *,
     on_chunk: Callable[[Session, int], None] | None = None,
+    on_finalize: Callable[[Session], None] | None = None,
     max_records: int = MAX_CHUNK_RECORDS,
     max_bytes: int = MAX_CHUNK_BYTES,
 ) -> None:
@@ -220,8 +221,10 @@ def run_import(
 
     ``on_chunk(session, stored)`` runs inside each chunk's transaction (an exception rolls the
     chunk back); ``stored`` is the number of records of this batch stored so far, earlier runs
-    included. Errors propagate unchanged: the caller must not log ``str(exc)`` of a database
-    error (rule 6).
+    included. ``on_finalize(session)`` runs inside the finalize transaction, after
+    ``finalize_batch``: what it writes commits together with the finalized batch, and an
+    exception leaves the batch open. Errors propagate unchanged: the caller must not log
+    ``str(exc)`` of a database error (rule 6).
     """
     adapter, done = _preflight(session_factory, batch_id)
     stored = len(done)
@@ -237,3 +240,5 @@ def run_import(
                 on_chunk(session, stored)
     with session_factory.begin() as session:
         finalize_batch(session, batch_id)
+        if on_finalize is not None:
+            on_finalize(session)

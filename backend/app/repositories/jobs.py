@@ -122,6 +122,16 @@ def requeue_or_fail(
     return _one(session, _owned(job_id, attempt).values(**_requeue_or_fail_values(code)))
 
 
+def mark_enqueued(session: Session, job_id: uuid.UUID) -> bool:
+    """Record that a delivery was put on the queue; a no-op once a worker has started it."""
+    stmt = (
+        update(ProcessingJob)
+        .where(ProcessingJob.id == job_id, ProcessingJob.status == JobStatus.QUEUED)
+        .values(enqueued_at=_NOW)
+    )
+    return _touched(session, stmt)
+
+
 def _sweepable(*conditions: ColumnElement[bool]) -> Select[uuid.UUID]:
     """Ids matching ``conditions``, locked in id order; rows another session holds are skipped.
 
