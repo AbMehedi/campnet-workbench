@@ -1,5 +1,5 @@
 # M2-05a2 — Import job function + worker sweeps
-Roadmap: M2-05a2 · Status: done, manual Docker check pending (approved by the maintainer 2026-12-10, with D5 and D6) · Date: 2026-12-10
+Roadmap: M2-05a2 · Status: done (approved by the maintainer 2026-12-10, with D5 and D6; Docker check passed 2026-12-10) · Date: 2026-12-10
 
 Branch `feat/M2-05a2-import-job`, from `main` (`6a1fe09`). Source: `M2-implementation.md` Step 8,
 second half of the split (a1: [plan](M2-05a1-processing-jobs.md)). Where Step 8's SQL or
@@ -218,9 +218,12 @@ Extend `ALLOWED_EXTRA_FIELDS` with `processing_job_id`, `job_type`, `import_batc
   that RQ's stored `exc_string` holds only `JobFailedError: INTERNAL_ERROR`.
 - Logs show `"job failed"` with `status` and `code` for every failure that changed the job;
   `exc_info` is attached and printed only in development.
-- Manual Docker check: pending, run by the maintainer (the local stack may hold real data, ADR
-  0007). It also covers fork safety: after a forked job finishes, the worker's next periodic
-  sweep must still work (no "stale-job sweep failed" line).
+- Manual Docker check, run by the maintainer on 2026-12-10 (the local stack may hold real data,
+  ADR 0007): a synthetic JSONL import through the forking `default` worker ended `succeeded`,
+  attempts 1, progress 6 / 6, batch total 6 accepted 6. Two minutes later the worker log had no
+  "stale-job sweep failed" line, so the parent's periodic sweep survived the forked job (fork
+  safety). Found on the way: the local database was one migration behind (M2-05a1's
+  `processing_jobs`); run `alembic current` against `alembic heads` before a Docker check.
 - Diff review (advisor, 2026-12-10, approve with changes), applied: the "import finished" counts
   are read inside the finalize transaction, so a failing read can't touch a succeeded job;
   `ObjectTooLargeError` and `ObjectAlreadyExistsError` are permanent (`INTERNAL_ERROR`); the
