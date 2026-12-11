@@ -73,7 +73,25 @@ All commands run inside `annotation/labelstudio/` unless stated otherwise.
    People → copy the invite link → send it to that annotator only, over a private channel. They
    choose their own password.
 
-## 4. Everyday routine
+## 4. After every scrape (same day: image links expire about 4½ days later)
+Run these in your own terminal, inside `annotation/` (the first run installs the tools):
+1. **Count first:** `uv run campnet-download-images ~/Downloads/<export>.json --dry-run`
+   - `uv run` = run a command from this project's own Python environment.
+   - `--dry-run` = only count. It shows how many images were found per kind, which media types
+     had no usable image, and when the links expire. Nothing is downloaded.
+2. **Download:** the same command without `--dry-run`.
+   - It copies the export into `var/annotation/raw/` once, read-only. If a *different* file with
+     the same name is already there, it stops: rename the new export, e.g. add the scrape date.
+   - It downloads the soonest-expiring links first and never touches an expired one. Each image
+     is saved once as `images/<checksum>.jpg|png|webp|gif`, read-only.
+   - Each image gets one line in `manifests/images.jsonl` (which post, outcome, size). Never edit
+     that file.
+   - It prints counts only. Exit status 1 means some images failed: just run it again.
+     Already-stored images are skipped and failed ones retried.
+3. If the export is older than about 4 days, the links are dead: scrape again. A new export of
+   the same posts brings fresh links, and the command fills in what's missing.
+
+## 5. Everyday routine
 - **Before annotation hours:** plug in, run `./keep-awake.sh` in a terminal and leave it open
   (Ctrl+C stops it). It blocks sleep and the lid-close action; nothing else on this laptop
   suspends it.
@@ -86,7 +104,7 @@ All commands run inside `annotation/labelstudio/` unless stated otherwise.
 - **Weekly:** test a restore. Start an instance from last night's snapshot and open it. A backup
   you haven't restored is only a hope.
 
-## 5. When something goes wrong
+## 6. When something goes wrong
 - **An annotator can't connect:** is the laptop awake and online (`tailscale status`)? Is their
   Tailscale switched on? Is the instance running (`docker compose ps`)?
 - **One instance misbehaves:** `docker compose restart ls-ann2` restarts only that one. Data is

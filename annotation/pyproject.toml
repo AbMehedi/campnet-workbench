@@ -1,0 +1,42 @@
+[project]
+name = "campnet-annotation"
+version = "0.1.0"
+description = "Maintainer scripts for the Label Studio annotation pipeline (ADR 0009)"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28,<1",
+    "pillow>=11",
+]
+
+[project.scripts]
+campnet-download-images = "campnet_annotation.download_images:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15",
+    "pytest>=8.3",
+    "ruff>=0.11",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/campnet_annotation"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "N"]
+ignore = ["S101"]  # asserts are fine in tests
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

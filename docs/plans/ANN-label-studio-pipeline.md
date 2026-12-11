@@ -263,3 +263,39 @@ the Workbench's `ocr_runs` / `text_revisions` (M3) can import later.
   is loopback. Access rules still limit shared users to 8081–8084.
 - **Still to check on the test day:** `tailscale serve` on ports 8081–8084, the CSRF/HTTPS
   login, invite links showing the `ts.net` address, and a shared user's access.
+
+### ANN-2 (2026-12-11): built; first real-export run pending
+- **Code:** `annotation/` is its own `uv` project (`campnet-annotation`: httpx, Pillow; dev:
+  ruff, strict mypy, pytest). Command: `uv run campnet-download-images <export> [--dry-run]`.
+- **Image fields:**
+  - photos: `photo_image.uri`, then `thumbnail` (as the adapter v1 does)
+  - video thumbnails: `thumbnailImage`; link previews: `large_share_image`
+  - both accepted as a URL string or a mapping with `uri`/`url`, since their real shape is
+    unconfirmed
+  - anything else is counted by `__typename`, so the first real dry run also does M2-04h's job
+    of naming the unknown types
+- **ADR 0008 rules:**
+  - https, `fbcdn.net`, port 443, no user info
+  - resolve once; refuse if any address is not global (IPv4-mapped IPv6 included)
+  - connect to the checked address with SNI and Host set to the real host name
+  - no redirects, no environment proxy, cookies cleared, honest User-Agent
+  - 25 MiB cap while streaming
+  - format from the bytes, then a Pillow verify + decode
+  - bytes kept exactly as received
+  - 403/404/410 are final; timeouts, network errors, 5xx and 429 get up to 3 attempts with
+    backoff (Retry-After up to 60 s), never after `oe`
+  - sequential, soonest expiry first
+- **Files:**
+  - `raw/` gets one read-only copy of the export; a different file with the same name is refused
+  - `images/<sha256>.<ext>` is written once, read-only, through a temporary file and an
+    atomic rename
+  - `manifests/images.jsonl` is append-only, one line per image per run (post ID, media index,
+    kind, field, typename, outcome, reason, attempts, sha256, format, size, dimensions, link
+    expiry, export file + sha256, run ID); URLs are not copied
+  - a lock file stops parallel runs; already-stored images are skipped, failed ones retried
+- **Found while testing:** with httpx's connection pool, a second host on the same address reused
+  the first host's TLS connection. Its certificate was never checked. The pool keys by address,
+  not by SNI. Keep-alive is therefore off. Checked against a public site: right name OK, wrong
+  name refused at TLS.
+- **Tests:** 42 unit tests on synthetic data, with no network calls (`httpx.MockTransport`, an
+  injected resolver and clock).
