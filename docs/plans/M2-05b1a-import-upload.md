@@ -1,5 +1,5 @@
 # M2-05b1a — Import upload API (dev/test only)
-Roadmap: M2-05b1a · Status: done, Docker check pending (approved by the maintainer 2026-12-10) · Date: 2026-12-10
+Roadmap: M2-05b1a · Status: done (approved by the maintainer 2026-12-10; Docker check passed 2026-12-11) · Date: 2026-12-10
 
 Branch `feat/M2-05b1a-import-upload`, from `main` (`0797395`). Source: `M2-implementation.md`
 Step 9, split by the maintainer on 2026-12-10: **b1a** the upload (this plan), **b1b**
@@ -188,6 +188,32 @@ Never the storage key, a path, a payload or post text.
 4. Upload it again: every record `duplicate`, `same_file_batch_ids` holds the first batch.
 5. One `curl` upload above the limit: 413 envelope, and the connection behaves (TestClient
    can't show an unread-body 413 on a real server).
+
+**Result (maintainer, 2026-12-11): all steps passed.** `alembic current` matched `heads`; the
+first upload returned 202 with a `queued` job and the worker logged "import finished" with 6 of
+6 accepted; the re-upload listed the first batch in `same_file_batch_ids` and imported 6
+duplicates; a 60 MB upload returned 413 `PAYLOAD_TOO_LARGE`.
+
+**Commands (fish, repo root; reuse them to debug the upload path):**
+```fish
+docker compose up --build -d
+docker compose exec backend alembic current     # must equal the next line
+docker compose exec backend alembic heads
+set PROJECT (docker compose exec -T backend python -m app.cli create-project --slug upload-check --name "Upload check" --language bn)
+set SOURCE (docker compose exec -T backend python -m app.cli create-data-source --project upload-check --name "Upload check posts" --adapter apify.facebook_posts)
+echo $PROJECT $SOURCE                           # both IDs, or the `set` was skipped
+curl -s -i -X POST http://127.0.0.1:8000/api/v1/projects/$PROJECT/imports \
+  -F file=@backend/tests/fixtures/apify/facebook_posts_small.jsonl \
+  -F data_source_id=$SOURCE -F format=jsonl     # -i shows the status line and headers
+docker compose logs --since 5m worker | grep "import finished"
+docker compose logs --since 5m worker | grep -i "fail"   # import/enqueue failures (ids, codes)
+docker compose logs --since 5m backend          # access log with request ids
+head -c 60000000 /dev/zero > /tmp/big.bin       # over the limit → 413
+```
+- A slug is used once: if `create-project` refuses, the project exists; pass its printed ID to
+  `set PROJECT <id>` or pick a new slug.
+- fish variables live only in that terminal; re-`set` them in a new window.
+- The error envelope's `request_id` matches the `X-Request-ID` header and the backend log line.
 
 ## Risks / open points
 1. **Size:** split by endpoint (decision 6); b1a is still about 450 lines of code plus tests.
