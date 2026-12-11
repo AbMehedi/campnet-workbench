@@ -232,3 +232,34 @@ per post (annotation).
 ## Paused (resume after 2027-01-25)
 Roadmap M2-05b1b onward, M3–M6. OCR runs, text revisions and the dataset keep IDs and formats that
 the Workbench's `ocr_runs` / `text_revisions` (M3) can import later.
+
+## Implementation notes
+
+### ANN-1 (2026-12-11): built; Tailscale check pending
+- **Image:** `heartexlabs/label-studio` 1.23.0, pinned by digest. Default single-container mode,
+  i.e. Label Studio's own server, as in its Docker quick start. That is enough for one user per
+  instance on a private network; uWSGI would need 4 extra nginx containers.
+- **Settings checked against the image's source:**
+  - `LABEL_STUDIO_` prefix; local-files serving and document root
+  - `DISABLE_SIGNUP_WITHOUT_LINK`
+  - `COLLECT_ANALYTICS=false`, `LATEST_VERSION_CHECK=false`
+  - `ENABLE_LEGACY_API_TOKEN` + `USER_TOKEN` give the admin a fixed API token
+  - `CSRF_TRUSTED_ORIGINS` for the HTTPS origin behind `tailscale serve`
+- **Checked on a throwaway instance:**
+  - health OK; data files owned by the host user (`user: "<uid>:0"`); the secret key persists in
+    the data folder, so logins survive restarts
+  - signup without an invite is refused (403)
+  - the admin token reaches the API
+  - `/data/local-files/` returns the exact image bytes to a token request (200), refuses an
+    anonymous one (401), and refuses a path outside the root
+  - images are mounted read-only
+  - about 260 MB of memory per instance
+  - **So ANN-4 fetches images through Label Studio; no fallback file server is needed.**
+- **Projects:** each project needs a local-files storage entry (`path=/label-studio/files/images`)
+  for its images to be served.
+- **Laptop:** lid close suspends by default and nothing else does. `keep-awake.sh`
+  (`systemd-inhibit`, no root) blocks sleep, idle and the lid action while it runs.
+- **Exposure over Tailscale:** only LLMNR (port 5355) listens on all interfaces; everything else
+  is loopback. Access rules still limit shared users to 8081–8084.
+- **Still to check on the test day:** `tailscale serve` on ports 8081–8084, the CSRF/HTTPS
+  login, invite links showing the `ts.net` address, and a shared user's access.
