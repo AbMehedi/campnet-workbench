@@ -42,7 +42,9 @@ Order changed 2026-12-10 (maintainer): the media path first, because real image 
 - [x] M2-06 Storage interface + local filesystem adapter (moved before M2-05: the worker reads uploads) — [plan](M2-06-storage.md)
 - [x] M2-05a1 `processing_jobs` table + job state service: guarded transitions, stale-job recovery (split from M2-05a, 2026-12-10) — [plan](M2-05a1-processing-jobs.md)
 - [x] M2-05a2 Import job function + worker sweeps (startup and periodic) + logging + end-to-end tests — [plan](M2-05a2-import-job.md)
-- [ ] M2-05b Import HTTP API (dev/test only): upload → batch → job; status, report, job endpoints
+- [x] M2-05b1a Import upload API (dev/test only): upload → batch → job, size limits, error codes (split from M2-05b, 2026-12-10) — [plan](M2-05b1a-import-upload.md)
+- [ ] M2-05b1b `GET /imports/{id}` and `GET /jobs/{id}`: status, progress, counts, a failed batch's stored records
+- [ ] M2-05b2 Imports list (keyset pagination) and per-record report (outcomes and issue codes, never payloads)
 - [ ] M2-04h Name the unknown media types: extend the export check's `__typename` allowlist after one look at the type names (findings: `docs/testing/real-export-findings.md`)
 - [ ] M2-04i `apify.facebook_posts` v2: also map video thumbnails and link-preview images when present (optional: a missing one is not an error; every image a post showed, for reproducibility), new fingerprint, v1 unchanged (ADR 0006)
 - [ ] M2-07a `media_assets` + `post_media` (ordering) + registration during import
