@@ -14,7 +14,7 @@ Workbench work resumes at M2-05b1b afterwards.
 
 ## ANN — Dataset v1.0 in Label Studio (due 2027-01-25)
 
-- [ ] ANN-1 Label Studio stack (4 instances, 127.0.0.1) + Tailscale access + keep-awake
+- [x] ANN-1 Label Studio stack (4 instances, 127.0.0.1) + Tailscale access + keep-awake (2026-12-18: first annotator reached her copy over Tailscale)
 - [ ] ANN-2 Image downloader + manifest (ADR 0008 rules)
 - [ ] ANN-3 Codebook YAML → Label Studio configs (correction, annotation)
 - [ ] ANN-4 Correction tasks + `campnet-ocr` (EasyOCR on annotator laptops, 20 per run)

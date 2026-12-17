@@ -325,3 +325,7 @@ the Workbench's `ocr_runs` / `text_revisions` (M3) can import later.
   - Both are now blank, in `compose.yaml` and in the settings file.
   - Checked: the Sentry client is inactive, and the pages no longer contain a Sentry address.
   - Before the fix the copies held no real data, so no research data could have been sent.
+- **Real-annotator check (2026-12-18):** one remote annotator on Windows reached her copy
+  through Tailscale node sharing. The share invite was accepted; the host name resolves to
+  the laptop's Tailscale address through Tailscale DNS; ping replies; Label Studio opened.
+  ANN-1 is done. Annotator-guide fixes from her feedback are still to come.
