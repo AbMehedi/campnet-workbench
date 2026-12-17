@@ -8,6 +8,22 @@ script ("do X, expect Y") that is kept under `docs/testing/`, with results recor
 Tests, fixtures and CI use synthetic data only (AGENTS.md rule 1). Real data may be used in the
 maintainer's local development stack, never in git (ADR 0007).
 
+**Paused until 2027-01-25 (maintainer, 2026-12-11).** The first dataset is annotated in Label
+Studio CE: [ANN plan](ANN-label-studio-pipeline.md), [ADR 0009](../architecture/decisions/0009-annotation-in-label-studio.md).
+Workbench work resumes at M2-05b1b afterwards.
+
+## ANN — Dataset v1.0 in Label Studio (due 2027-01-25)
+
+- [x] ANN-1 Label Studio stack (4 instances, 127.0.0.1) + Tailscale access + keep-awake (2026-12-18: first annotator reached her copy over Tailscale)
+- [ ] ANN-2 Image downloader + manifest (ADR 0008 rules)
+- [ ] ANN-3 Codebook YAML → Label Studio configs (correction, annotation)
+- [ ] ANN-4 Correction tasks + `campnet-ocr` (EasyOCR on annotator laptops, 20 per run)
+- [ ] ANN-5 Sample builder + task push with the correction gate
+- [ ] ANN-6 Nightly snapshots (off-laptop copy) + progress checks
+- [ ] ANN-7 Agreement script
+- [ ] ANN-8 Adjudication tasks
+- [ ] ANN-9 Dataset builder + manifest
+
 ## M1 — Backend foundation (finish)
 
 - [x] M1-00 Repository scaffold: FastAPI, settings, health checks, worker, Compose, CI
