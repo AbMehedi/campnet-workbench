@@ -23,13 +23,19 @@ x-ls-common: &ls-common
 x-ls-env: &ls-env
   # Accounts only through the invite link each instance's admin sends to its annotator.
   LABEL_STUDIO_DISABLE_SIGNUP_WITHOUT_LINK: "true"
+  # Settings = Label Studio defaults + per-copy cookie names (campnet_ls_settings.py).
+  PYTHONPATH: /campnet
+  DJANGO_SETTINGS_MODULE: campnet_ls_settings
   # Images: served from the read-only mount, only to authenticated users of a project whose
   # local-files storage points at /label-studio/files/images.
   LABEL_STUDIO_LOCAL_FILES_SERVING_ENABLED: "true"
   LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT: /label-studio/files
-  # Nothing leaves the laptop: no analytics, no update check (Sentry is off unless a DSN is set).
+  # Nothing leaves the laptop: no analytics, no update check, and no error reports. The stock
+  # settings send server and browser errors to Heartex's Sentry unless these are blank.
   LABEL_STUDIO_COLLECT_ANALYTICS: "false"
   LABEL_STUDIO_LATEST_VERSION_CHECK: "false"
+  LABEL_STUDIO_SENTRY_DSN: ""
+  LABEL_STUDIO_FRONTEND_SENTRY_DSN: ""
   # The maintainer's scripts use a fixed admin token per instance (from .env).
   LABEL_STUDIO_ENABLE_LEGACY_API_TOKEN: "true"
   LABEL_STUDIO_USERNAME: ${LS_ADMIN_EMAIL:?set LS_ADMIN_EMAIL in .env}
@@ -41,10 +47,12 @@ services:
     environment:
       <<: *ls-env
       LABEL_STUDIO_USER_TOKEN: ${LS_ANN1_TOKEN:?run ./init-env.sh}
+      CAMPNET_LS_INSTANCE: ann1
       LABEL_STUDIO_HOST: ${LS_ANN1_URL:-}
       LABEL_STUDIO_CSRF_TRUSTED_ORIGINS: ${LS_ANN1_URL:-}
     ports: ["127.0.0.1:18081:8080"]
     volumes:
+      - ./campnet_ls_settings.py:/campnet/campnet_ls_settings.py:ro
       - ${ANN_DATA_DIR:-../../var/annotation}/ls/ann1:/label-studio/data
       - ${ANN_DATA_DIR:-../../var/annotation}/images:/label-studio/files/images:ro
 
@@ -53,10 +61,12 @@ services:
     environment:
       <<: *ls-env
       LABEL_STUDIO_USER_TOKEN: ${LS_ANN2_TOKEN:?run ./init-env.sh}
+      CAMPNET_LS_INSTANCE: ann2
       LABEL_STUDIO_HOST: ${LS_ANN2_URL:-}
       LABEL_STUDIO_CSRF_TRUSTED_ORIGINS: ${LS_ANN2_URL:-}
     ports: ["127.0.0.1:18082:8080"]
     volumes:
+      - ./campnet_ls_settings.py:/campnet/campnet_ls_settings.py:ro
       - ${ANN_DATA_DIR:-../../var/annotation}/ls/ann2:/label-studio/data
       - ${ANN_DATA_DIR:-../../var/annotation}/images:/label-studio/files/images:ro
 
@@ -65,10 +75,12 @@ services:
     environment:
       <<: *ls-env
       LABEL_STUDIO_USER_TOKEN: ${LS_ANN3_TOKEN:?run ./init-env.sh}
+      CAMPNET_LS_INSTANCE: ann3
       LABEL_STUDIO_HOST: ${LS_ANN3_URL:-}
       LABEL_STUDIO_CSRF_TRUSTED_ORIGINS: ${LS_ANN3_URL:-}
     ports: ["127.0.0.1:18083:8080"]
     volumes:
+      - ./campnet_ls_settings.py:/campnet/campnet_ls_settings.py:ro
       - ${ANN_DATA_DIR:-../../var/annotation}/ls/ann3:/label-studio/data
       - ${ANN_DATA_DIR:-../../var/annotation}/images:/label-studio/files/images:ro
 
@@ -77,9 +89,11 @@ services:
     environment:
       <<: *ls-env
       LABEL_STUDIO_USER_TOKEN: ${LS_ADJ_TOKEN:?run ./init-env.sh}
+      CAMPNET_LS_INSTANCE: adj
       LABEL_STUDIO_HOST: ${LS_ADJ_URL:-}
       LABEL_STUDIO_CSRF_TRUSTED_ORIGINS: ${LS_ADJ_URL:-}
     ports: ["127.0.0.1:18084:8080"]
     volumes:
+      - ./campnet_ls_settings.py:/campnet/campnet_ls_settings.py:ro
       - ${ANN_DATA_DIR:-../../var/annotation}/ls/adj:/label-studio/data
       - ${ANN_DATA_DIR:-../../var/annotation}/images:/label-studio/files/images:ro

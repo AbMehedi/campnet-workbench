@@ -299,3 +299,29 @@ the Workbench's `ocr_runs` / `text_revisions` (M3) can import later.
   name refused at TLS.
 - **Tests:** 42 unit tests on synthetic data, with no network calls (`httpx.MockTransport`, an
   injected resolver and clock).
+
+### ANN-1 follow-up (2026-12-18): live on Tailscale; cookies and Sentry fixed
+- **Live:**
+  - Tailscale host `campnet-ls` with MagicDNS and HTTPS; `tailscale serve` on 8081–8084,
+    tailnet only; addresses in `.env`
+  - grants: own devices have full access; `autogroup:shared` gets only `tcp:8081-8084` on the
+    laptop
+  - every copy checked over https: health and login page 200, API with key 200, without key 401
+- **Cookies:**
+  - **Problem:** all copies share one host name, and browsers scope cookies by host, not port.
+    So logging in to one copy logged the browser out of the others.
+  - **Fix:** `campnet_ls_settings.py` gives each copy its own cookie names
+    (`<copy>_sessionid`, `<copy>_csrftoken`) and makes them Secure.
+  - **How it loads:** it names the stock settings module while importing it. The stock module
+    reads `django.conf.settings` during import, for Sentry set-up.
+  - **Checked:**
+    - the cookie names and the settings Label Studio sees: same apps, middleware, session
+      engine and database as stock
+    - logging in to all 4 copies in one browser session keeps all 4 logged in
+  - **Not affected:** the web app reads the CSRF token from the page, not from the cookie by
+    name; the bundle has no "csrftoken" string.
+- **Sentry (correction to the ANN-1 notes):** the stock `label_studio.py` settings point
+  `SENTRY_DSN` and `FRONTEND_SENTRY_DSN` at Heartex's Sentry by default.
+  - Both are now blank, in `compose.yaml` and in the settings file.
+  - Checked: the Sentry client is inactive, and the pages no longer contain a Sentry address.
+  - Before the fix the copies held no real data, so no research data could have been sent.
